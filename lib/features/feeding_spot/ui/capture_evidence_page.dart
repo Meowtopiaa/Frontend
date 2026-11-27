@@ -42,7 +42,7 @@ class _CaptureEvidencePageState extends State<CaptureEvidencePage>
       );
       final controller = CameraController(
         device,
-        ResolutionPreset.high,
+        ResolutionPreset.medium,
         enableAudio: false,
       );
       _camera = controller;
@@ -85,9 +85,9 @@ class _CaptureEvidencePageState extends State<CaptureEvidencePage>
     try {
       final file = await _camera!.takePicture();
       final bytes = await file.readAsBytes();
-      if (bytes.length > 10 * 1024 * 1024) {
+      if (bytes.length > 5 * 1024 * 1024) {
         throw StateError(
-          'Foto melebihi batas 10 MB. Ambil ulang dengan resolusi lebih rendah.',
+          'Foto melebihi batas 5 MB. Ambil ulang dengan pencahayaan standar.',
         );
       }
       if (mounted) {

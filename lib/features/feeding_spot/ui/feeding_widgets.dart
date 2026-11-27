@@ -607,8 +607,8 @@ class _CampusSpotMapState extends State<CampusSpotMap> {
                           SizedBox(width: 6),
                           Icon(Icons.circle, size: 9, color: Color(0xFF16A34A)),
                           SizedBox(width: 3),
-                          Text(
-                            'Rutin (14h)',
+                          const Text(
+                            'Rutin (24j)',
                             style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: MeowStyle.ink),
                           ),
                         ],
@@ -669,8 +669,8 @@ class _CampusSpotMapState extends State<CampusSpotMap> {
                     child: IconButton(
                       padding: EdgeInsets.zero,
                       tooltip: _effectiveShowHeatmap
-                          ? 'Sembunyikan heatmap 14 hari'
-                          : 'Tampilkan heatmap 14 hari',
+                          ? 'Sembunyikan heatmap 24 jam'
+                          : 'Tampilkan heatmap 24 jam',
                       onPressed: _handleToggleHeatmap,
                       icon: Icon(
                         Icons.local_fire_department_rounded,

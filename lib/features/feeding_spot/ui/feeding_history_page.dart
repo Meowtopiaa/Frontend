@@ -187,6 +187,19 @@ class _FeedingHistoryPageState extends State<FeedingHistoryPage> {
                                 height: 65,
                                 fit: BoxFit.cover,
                               )
+                            : item.firstEvidenceUrl != null
+                            ? Image.network(
+                                item.firstEvidenceUrl!,
+                                width: 65,
+                                height: 65,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, __, ___) => Image.asset(
+                                  'assets/images/figma/feeding-proof-summary.png',
+                                  width: 65,
+                                  height: 65,
+                                  fit: BoxFit.cover,
+                                ),
+                              )
                             : Image.asset(
                                 'assets/images/figma/feeding-proof-summary.png',
                                 width: 65,

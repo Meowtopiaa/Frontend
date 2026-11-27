@@ -1,3 +1,7 @@
+import 'package:flutter/foundation.dart';
+
+import '../../../core/constants/app_constants.dart';
+
 class TelkomCampusLocation {
   final int number;
   final String name;
@@ -86,6 +90,131 @@ class TelkomCampusLocation {
   }
 }
 
+class SpotCatInfo {
+  final String id;
+  final String uniqueCode;
+  final String name;
+  final String? colorPattern;
+  final String? photoUrl;
+  final String? photoAsset;
+  final String gender;
+  final String ageGroup;
+  final bool isSterilized;
+  final bool isVaccinated;
+  final String healthStatus;
+  final String adoptionStatus;
+  final String? temperament;
+  final String? description;
+
+  const SpotCatInfo({
+    required this.id,
+    required this.uniqueCode,
+    required this.name,
+    this.colorPattern,
+    this.photoUrl,
+    this.photoAsset,
+    this.gender = 'UNKNOWN',
+    this.ageGroup = 'ADULT',
+    this.isSterilized = false,
+    this.isVaccinated = false,
+    this.healthStatus = 'HEALTHY',
+    this.adoptionStatus = 'UNREVIEWED',
+    this.temperament,
+    this.description,
+  });
+
+  factory SpotCatInfo.fromJson(Map<String, dynamic> json) {
+    final rawPhoto = json['photo_url']?.toString().trim();
+    return SpotCatInfo(
+      id: (json['id'] ?? '').toString(),
+      uniqueCode: (json['unique_code'] ?? json['code'] ?? '').toString(),
+      name: (json['name'] ?? 'Kucing Kampus').toString(),
+      colorPattern: json['color_pattern']?.toString(),
+      photoUrl: (rawPhoto != null && rawPhoto.isNotEmpty)
+          ? _resolveMediaUrl(rawPhoto)
+          : null,
+      photoAsset: json['photo_asset']?.toString(),
+      gender: (json['gender'] ?? 'UNKNOWN').toString().toUpperCase(),
+      ageGroup: (json['age_group'] ?? 'ADULT').toString().toUpperCase(),
+      isSterilized: json['is_sterilized'] == true,
+      isVaccinated: json['is_vaccinated'] == true,
+      healthStatus: (json['health_status'] ?? 'HEALTHY')
+          .toString()
+          .toUpperCase(),
+      adoptionStatus: (json['adoption_status'] ?? 'UNREVIEWED')
+          .toString()
+          .toUpperCase(),
+      temperament: json['temperament']?.toString(),
+      description: json['description']?.toString(),
+    );
+  }
+
+  static String _resolveMediaUrl(String raw) {
+    if (raw.startsWith('http://') || raw.startsWith('https://')) {
+      if (kIsWeb && raw.contains('10.0.2.2')) {
+        return raw.replaceFirst('10.0.2.2', 'localhost');
+      }
+      return raw;
+    }
+    var base = AppConstants.apiBaseUrl;
+    if (kIsWeb && base.contains('10.0.2.2')) {
+      base = base.replaceFirst('10.0.2.2', 'localhost');
+    }
+    final origin = base.replaceFirst(RegExp(r'/api/v1/?$'), '');
+    return raw.startsWith('/') ? '$origin$raw' : '$origin/$raw';
+  }
+
+  /// Foto cadangan lokal sesuai corak bulu bila kucing belum memiliki foto server.
+  String get resolvedAsset {
+    if (photoAsset != null && photoAsset!.trim().isNotEmpty) {
+      return photoAsset!;
+    }
+    final hay = '${colorPattern ?? ''} $name'.toLowerCase();
+    if (hay.contains('calico') || hay.contains('mochi') || hay.contains('miko')) {
+      return 'assets/images/figma/mochi.png';
+    }
+    if (hay.contains('tuxedo') || hay.contains('hitam') || hay.contains('kuro')) {
+      return 'assets/images/cat_hitam_happy.png';
+    }
+    if (hay.contains('putih') || hay.contains('luna')) {
+      return 'assets/images/cat_putih_happy.png';
+    }
+    if (hay.contains('simba') || hay.contains('ginger')) {
+      return 'assets/images/cat_photo_oyen.png';
+    }
+    return 'assets/images/figma/oyen.png';
+  }
+
+  String get genderLabel => switch (gender) {
+    'MALE' => 'Jantan',
+    'FEMALE' => 'Betina',
+    _ => 'Belum diketahui',
+  };
+
+  String get ageGroupLabel => switch (ageGroup) {
+    'KITTEN' => 'Anak kucing',
+    'SENIOR' => 'Senior',
+    'ADULT' => 'Dewasa',
+    _ => 'Dewasa',
+  };
+
+  String get healthLabel => switch (healthStatus) {
+    'HEALTHY' => 'Sehat',
+    'SICK' => 'Perlu perhatian',
+    'INJURED' => 'Terluka',
+    'UNDER_CARE' => 'Dalam perawatan',
+    _ => 'Sehat',
+  };
+
+  bool get isHealthy => healthStatus == 'HEALTHY';
+
+  String? get adoptionLabel => switch (adoptionStatus) {
+    'READY' => 'Siap diadopsi',
+    'ADOPTED' => 'Sudah diadopsi',
+    _ => null,
+  };
+}
+
 class FeedingSpotModel {
   final String id;
   final String name;
@@ -109,6 +238,7 @@ class FeedingSpotModel {
   final DateTime? aggregateUpdatedAt;
   final bool isStale;
   final bool hasPendingReview;
+  final List<SpotCatInfo> cats;
 
   /// Client-side only distance in meters (computed locally on device via Geolocator, never sent to server).
   final double? distanceMeters;
@@ -136,6 +266,7 @@ class FeedingSpotModel {
     this.aggregateUpdatedAt,
     this.isStale = false,
     this.hasPendingReview = false,
+    this.cats = const [],
     this.distanceMeters,
   });
 
@@ -177,6 +308,12 @@ class FeedingSpotModel {
         aggregate?['computed_at']?.toString() ??
         '';
 
+    final rawCats = (json['cats'] as List?) ?? const [];
+    final parsedCats = rawCats
+        .whereType<Map<String, dynamic>>()
+        .map(SpotCatInfo.fromJson)
+        .toList();
+
     return FeedingSpotModel(
       id: (json['id'] ?? '').toString(),
       name: (json['name'] ?? '').toString(),
@@ -202,6 +339,7 @@ class FeedingSpotModel {
       aggregateUpdatedAt: DateTime.tryParse(rawComputedAt),
       isStale: json['is_stale'] == true || aggregate?['is_stale'] == true,
       hasPendingReview: hasPending,
+      cats: parsedCats,
     );
   }
 
@@ -213,6 +351,7 @@ class FeedingSpotModel {
     String? statusReason,
     bool? isStale,
     bool? hasPendingReview,
+    List<SpotCatInfo>? cats,
   }) {
     return FeedingSpotModel(
       id: id,
@@ -237,17 +376,20 @@ class FeedingSpotModel {
       aggregateUpdatedAt: aggregateUpdatedAt,
       isStale: isStale ?? this.isStale,
       hasPendingReview: hasPendingReview ?? this.hasPendingReview,
+      cats: cats ?? this.cats,
       distanceMeters: distanceMeters ?? this.distanceMeters,
     );
   }
 
   bool get isActive => status.toLowerCase() == 'active';
   bool get hasLowActivity =>
-      verifiedCount14Days != null && verifiedCount14Days! < 7;
+      verifiedCount14Days != null && verifiedCount14Days! < 1;
   String get activityLabel => verifiedCount14Days == null
       ? 'Data belum tersedia'
       : hasLowActivity
       ? 'Jarang tercatat'
+      : verifiedCount14Days! < 3
+      ? 'Cukup tercatat'
       : 'Rutin tercatat';
 
   /// AFS-02 & MEOW-25 requirement: Fallback "Belum ada catatan"
@@ -277,8 +419,8 @@ class FeedingSpotModel {
   }
 }
 
-/// Representasi satu titik heatmap aktivitas pemberian makan 14 hari terakhir
-/// sesuai kontrak Backend `GET /api/v1/feeding/heatmap?days=14` (MEOW-26).
+/// Representasi satu titik heatmap aktivitas pemberian makan harian 24 jam
+/// (diperbarui setiap 00:00 WIB) sesuai kontrak Backend `GET /api/v1/feeding/heatmap` (MEOW-26).
 class FeedingHeatmapPoint {
   final String spotId;
   final String code;
@@ -287,6 +429,7 @@ class FeedingHeatmapPoint {
   final double longitude;
   final String? territoryId;
   final int windowDays;
+  final int windowHours;
   final int totalFeedings;
   final int verifiedCount;
   final int pendingCount;
@@ -300,7 +443,8 @@ class FeedingHeatmapPoint {
     required this.latitude,
     required this.longitude,
     this.territoryId,
-    this.windowDays = 14,
+    this.windowDays = 1,
+    this.windowHours = 24,
     this.totalFeedings = 0,
     this.verifiedCount = 0,
     this.pendingCount = 0,
@@ -317,7 +461,8 @@ class FeedingHeatmapPoint {
       latitude: double.tryParse((json['latitude'] ?? '0').toString()) ?? 0.0,
       longitude: double.tryParse((json['longitude'] ?? '0').toString()) ?? 0.0,
       territoryId: json['territory_id']?.toString(),
-      windowDays: (json['window_days'] as num?)?.toInt() ?? 14,
+      windowDays: (json['window_days'] as num?)?.toInt() ?? 1,
+      windowHours: (json['window_hours'] as num?)?.toInt() ?? 24,
       totalFeedings: (json['total_feedings'] as num?)?.toInt() ?? 0,
       verifiedCount: (json['verified_count'] as num?)?.toInt() ?? 0,
       pendingCount: (json['pending_count'] as num?)?.toInt() ?? 0,
@@ -328,12 +473,14 @@ class FeedingHeatmapPoint {
 
   factory FeedingHeatmapPoint.fromSpot(
     FeedingSpotModel spot, {
-    int windowDays = 14,
+    int windowDays = 1,
+    int windowHours = 24,
   }) {
     final verified = spot.verifiedCount14Days ?? spot.activitiesCount;
-    final coverage = windowDays <= 0
+    final target = windowDays <= 1 ? 3 : windowDays;
+    final coverage = target <= 0
         ? 0.0
-        : (verified / windowDays).clamp(0.0, 1.0);
+        : (verified / target).clamp(0.0, 1.0);
     final computedNeed = spot.needScore ?? ((1.0 - coverage) * 100.0);
     return FeedingHeatmapPoint(
       spotId: spot.id,
@@ -343,6 +490,7 @@ class FeedingHeatmapPoint {
       longitude: spot.longitude,
       territoryId: spot.territoryId,
       windowDays: windowDays,
+      windowHours: windowHours,
       totalFeedings: verified,
       verifiedCount: verified,
       pendingCount: spot.hasPendingReview ? 1 : 0,
@@ -351,12 +499,15 @@ class FeedingHeatmapPoint {
     );
   }
 
-  /// Cakupan aktivitas tercatat dalam rentang [windowDays] (0.0 sampai 1.0).
-  double get coverage =>
-      windowDays <= 0 ? 0.0 : (verifiedCount / windowDays).clamp(0.0, 1.0);
+  /// Cakupan aktivitas tercatat harian (target default 3 aktivitas/24 jam, atau sesuai windowDays).
+  double get coverage {
+    final target = windowDays <= 1 ? 3 : windowDays;
+    return target <= 0 ? 0.0 : (verifiedCount / target).clamp(0.0, 1.0);
+  }
 
-  bool get isLowActivity => verifiedCount < 4;
-  bool get isMediumActivity => verifiedCount >= 4 && verifiedCount < 10;
+  bool get isLowActivity => windowDays <= 1 ? verifiedCount < 1 : verifiedCount < 4;
+  bool get isMediumActivity =>
+      windowDays <= 1 ? (verifiedCount >= 1 && verifiedCount < 3) : (verifiedCount >= 4 && verifiedCount < 10);
 
   String get activityBucketLabel {
     if (isLowActivity) return 'Jarang tercatat';

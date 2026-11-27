@@ -34,7 +34,7 @@ class FeedingSpotService {
     return FeedingSpotModel.fromJson(data);
   }
 
-  Future<List<FeedingHeatmapPoint>> getHeatmap({int days = 14}) async {
+  Future<List<FeedingHeatmapPoint>> getHeatmap({int days = 1}) async {
     final response = await _client.get(
       '/feeding/heatmap',
       queryParameters: {'days': days},
@@ -69,18 +69,30 @@ class FeedingSpotService {
     return (response.data['data'] as Map<String, dynamic>?) ?? {};
   }
 
+  Future<Map<String, dynamic>> resolveScan(String code) async {
+    final response = await _client.get(
+      '/scan/resolve',
+      queryParameters: {'code': code},
+    );
+    return (response.data['data'] as Map<String, dynamic>?) ?? {};
+  }
+
   Future<String> uploadEvidence(
     Uint8List bytes, {
     String filename = 'feeding-proof.jpg',
+    String? idempotencyKey,
   }) async {
     final formData = FormData.fromMap({
       'purpose': 'feeding_proof',
       'file': MultipartFile.fromBytes(bytes, filename: filename),
     });
-    final response = await _client.post(
+    final response = await _client.dio.post(
       '/media',
       data: formData,
-      headers: {'Content-Type': 'multipart/form-data'},
+      options: Options(
+        contentType: Headers.multipartFormDataContentType,
+        headers: {'Idempotency-Key': idempotencyKey ?? _uuid.v4()},
+      ),
     );
     final data = (response.data['data'] as Map<String, dynamic>?) ?? {};
     final mediaId = data['id']?.toString() ?? '';
@@ -111,6 +123,19 @@ class FeedingSpotService {
         if (catCode != null && catCode.trim().isNotEmpty)
           'cat_code': catCode.trim(),
       },
+      headers: {'Idempotency-Key': idempotencyKey ?? _uuid.v4()},
+    );
+    return (response.data['data'] as Map<String, dynamic>?) ?? {};
+  }
+
+  Future<Map<String, dynamic>> appealActivity({
+    required String activityId,
+    required String reason,
+    String? idempotencyKey,
+  }) async {
+    final response = await _client.post(
+      '/feeding/activities/$activityId/appeal',
+      data: {'reason': reason.trim()},
       headers: {'Idempotency-Key': idempotencyKey ?? _uuid.v4()},
     );
     return (response.data['data'] as Map<String, dynamic>?) ?? {};

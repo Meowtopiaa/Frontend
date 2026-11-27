@@ -680,6 +680,40 @@ class _RecordFeedingPageState extends State<RecordFeedingPage> {
                   ),
                 ),
                 const SizedBox(height: 8),
+                if (session.spot.cats.isNotEmpty) ...[
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      for (final cat in session.spot.cats)
+                        ChoiceChip(
+                          avatar: const Icon(Icons.pets_rounded, size: 15),
+                          label: Text('${cat.name} (${cat.uniqueCode})'),
+                          selected:
+                              session.catId == cat.id ||
+                              session.catCode?.toUpperCase() ==
+                                  cat.uniqueCode.toUpperCase(),
+                          selectedColor: MeowStyle.mint,
+                          backgroundColor: MeowStyle.lilac,
+                          side: BorderSide.none,
+                          showCheckmark: false,
+                          labelStyle: const TextStyle(fontSize: 11.5),
+                          onSelected: session.isExpired
+                              ? null
+                              : (picked) => setState(() {
+                                  if (picked) {
+                                    session.catId = cat.id;
+                                    session.catCode = cat.uniqueCode;
+                                  } else {
+                                    session.catId = null;
+                                    session.catCode = null;
+                                  }
+                                }),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                ],
                 if (session.catCode != null && session.catCode!.isNotEmpty)
                   Row(
                     children: [
@@ -750,9 +784,13 @@ class _RecordFeedingPageState extends State<RecordFeedingPage> {
                         },
                       );
                       if (code != null && code.isNotEmpty) {
+                        final isUlid = RegExp(
+                          r'^[0-9A-HJKMNP-TV-Z]{26}$',
+                          caseSensitive: false,
+                        ).hasMatch(code);
                         setState(() {
                           session.catCode = code;
-                          session.catId = code;
+                          session.catId = isUlid ? code : null;
                         });
                       }
                     },
