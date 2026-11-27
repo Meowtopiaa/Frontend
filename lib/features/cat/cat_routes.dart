@@ -7,7 +7,7 @@ final List<RouteBase> catRoutes = [
   GoRoute(
     path: '/cats/:id',
     builder: (context, state) {
-      final id = int.tryParse(state.pathParameters['id'] ?? '0') ?? 0;
+      final id = state.pathParameters['id'] ?? '';
       return CatDetailPage(catId: id);
     },
   ),

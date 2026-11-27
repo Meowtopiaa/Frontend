@@ -1,5 +1,5 @@
 class CatModel {
-  final int id;
+  final String id;
   final String name;
   final String qrCodeToken;
   final String gender;
@@ -24,8 +24,8 @@ class CatModel {
     this.primaryColor,
     this.pattern,
     this.sterilizationStatus = false,
-    this.healthStatus = 'healthy',
-    this.adoptionStatus = 'available',
+    this.healthStatus = 'HEALTHY',
+    this.adoptionStatus = 'UNREVIEWED',
     this.description,
     this.primaryPhotoUrl,
     this.lastSeenLat,
@@ -35,25 +35,27 @@ class CatModel {
 
   factory CatModel.fromJson(Map<String, dynamic> json) {
     return CatModel(
-      id: json['id'] ?? 0,
-      name: json['name'] ?? '',
-      qrCodeToken: json['qr_code_token'] ?? '',
-      gender: json['gender'] ?? 'male',
-      breed: json['breed'] ?? 'Domestik',
-      primaryColor: json['primary_color'],
-      pattern: json['pattern'],
-      sterilizationStatus: json['sterilization_status'] ?? false,
-      healthStatus: json['health_status'] ?? 'healthy',
-      adoptionStatus: json['adoption_status'] ?? 'available',
-      description: json['description'],
-      primaryPhotoUrl: json['primary_photo_url'],
+      id: json['id']?.toString() ?? '',
+      name: json['name']?.toString() ?? 'Tanpa Nama',
+      qrCodeToken:
+          json['qr_code_token']?.toString() ?? json['unique_code']?.toString() ?? '',
+      gender: json['gender']?.toString() ?? 'UNKNOWN',
+      breed: json['breed']?.toString() ?? json['color_pattern']?.toString() ?? 'Domestik',
+      primaryColor: json['primary_color']?.toString() ?? json['fur_color']?.toString(),
+      pattern: json['pattern']?.toString() ?? json['fur_pattern']?.toString() ?? json['color_pattern']?.toString(),
+      sterilizationStatus:
+          json['sterilization_status'] == true || json['is_sterilized'] == true,
+      healthStatus: json['health_status']?.toString() ?? 'HEALTHY',
+      adoptionStatus: json['adoption_status']?.toString() ?? 'UNREVIEWED',
+      description: json['description']?.toString(),
+      primaryPhotoUrl: json['primary_photo_url']?.toString(),
       lastSeenLat: json['last_seen_lat'] != null
           ? double.tryParse(json['last_seen_lat'].toString())
           : null,
       lastSeenLng: json['last_seen_lng'] != null
           ? double.tryParse(json['last_seen_lng'].toString())
           : null,
-      lastSeenLocationName: json['last_seen_location_name'],
+      lastSeenLocationName: json['last_seen_location_name']?.toString(),
     );
   }
 }
