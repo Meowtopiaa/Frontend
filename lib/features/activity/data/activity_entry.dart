@@ -34,7 +34,11 @@ class ActivityEntry {
       );
 
   factory ActivityEntry.fromJson(Map<String, dynamic> json) {
-    final feature = AppFeature.values.byName(json['feature'] as String);
+    final featureName = json['feature']?.toString() ?? '';
+    final feature = AppFeature.values.firstWhere(
+      (e) => e.name == featureName,
+      orElse: () => AppFeature.social,
+    );
     return ActivityEntry(
       id: json['id'].toString(),
       feature: feature,

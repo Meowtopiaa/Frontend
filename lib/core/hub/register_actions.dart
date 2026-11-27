@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import '../../features/cat_social/register_social_actions.dart';
 import 'cat_action_registry.dart';
 
 void registerDefaultCatActions() {
@@ -50,5 +51,8 @@ void registerDefaultCatActions() {
       },
     ),
   );
+
+  // 5. Social & AI Overview Action (Rekans-Caps)
+  registerSocialCatActions();
 }
 
