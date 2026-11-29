@@ -34,7 +34,7 @@ class _FeedingSpotListPageState extends State<FeedingSpotListPage> {
         _query.toLowerCase(),
       );
       final filter = switch (_filter) {
-        'Jarang tercatat' => spot.isActive && spot.hasLowActivity,
+        'Butuh pakan' => spot.isActive && spot.hasLowActivity,
         'Favorit' => provider.isFavorite(spot.id),
         'Aktif' => spot.isActive,
         _ => true,
@@ -152,7 +152,7 @@ class _FeedingSpotListPageState extends State<FeedingSpotListPage> {
                 children: [
                   for (final filter in [
                     'Semua',
-                    'Jarang tercatat',
+                    'Butuh pakan',
                     'Aktif',
                     'Favorit',
                   ])

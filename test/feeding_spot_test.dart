@@ -534,9 +534,12 @@ void main() {
     });
   });
 
-  group('Map Tile Error & 24-Hour Daily Heatmap Tests (MEOW-26)', () {
-    test('FeedingHeatmapPoint.fromJson memetakan kontrak /feeding/heatmap 24 jam', () {
-      final point = FeedingHeatmapPoint.fromJson({
+  group('Map Tile Error & Recency Heatmap Tests (MEOW-26)', () {
+    test('FeedingHeatmapPoint.fromJson memetakan warna heatmap berbasis jeda 3 jam & 6 jam', () {
+      final now = DateTime.now().toUtc();
+
+      // <= 3 jam -> Hijau (Baru diisi)
+      final greenPoint = FeedingHeatmapPoint.fromJson({
         'spot_id': '01SPOT00000000000000000001',
         'code': 'SPOT-TULT-01',
         'name': 'Shelter TULT',
@@ -544,19 +547,59 @@ void main() {
         'longitude': 107.62815,
         'window_days': 1,
         'window_hours': 24,
-        'total_feedings': 2,
-        'verified_count': 2,
-        'pending_count': 1,
-        'need_score': 33.3,
-        'last_fed_at': '2026-11-24T08:00:00Z',
+        'total_feedings': 1,
+        'verified_count': 1,
+        'pending_count': 0,
+        'need_score': 16.7,
+        'heatmap_level': 'GREEN',
+        'last_fed_at': now.subtract(const Duration(hours: 1)).toIso8601String(),
       });
+      expect(greenPoint.windowHours, 24);
+      expect(greenPoint.isFresh, isTrue);
+      expect(greenPoint.isMediumActivity, isFalse);
+      expect(greenPoint.isLowActivity, isFalse);
+      expect(greenPoint.activityBucketLabel, 'Baru diisi (≤3 jam)');
 
-      expect(point.spotId, '01SPOT00000000000000000001');
-      expect(point.windowHours, 24);
-      expect(point.verifiedCount, 2);
-      expect(point.isMediumActivity, isTrue);
-      expect(point.activityBucketLabel, 'Cukup tercatat');
-      expect(point.coverage, closeTo(2 / 3, 0.001));
+      // > 3 jam s/d 6 jam -> Kuning (Perlu dicek)
+      final yellowPoint = FeedingHeatmapPoint.fromJson({
+        'spot_id': '01SPOT00000000000000000002',
+        'code': 'SPOT-GKU-01',
+        'name': 'Shelter GKU',
+        'latitude': -6.9729,
+        'longitude': 107.6303,
+        'window_days': 1,
+        'window_hours': 24,
+        'total_feedings': 3,
+        'verified_count': 3,
+        'pending_count': 0,
+        'need_score': 66.7,
+        'heatmap_level': 'YELLOW',
+        'last_fed_at': now.subtract(const Duration(hours: 4)).toIso8601String(),
+      });
+      expect(yellowPoint.isFresh, isFalse);
+      expect(yellowPoint.isMediumActivity, isTrue);
+      expect(yellowPoint.isLowActivity, isFalse);
+      expect(yellowPoint.activityBucketLabel, 'Perlu dicek (>3 jam)');
+
+      // > 6 jam (meski sudah 3x pagi hari) -> Merah (Butuh pakan)
+      final redPoint = FeedingHeatmapPoint.fromJson({
+        'spot_id': '01SPOT00000000000000000003',
+        'code': 'SPOT-TULT-02',
+        'name': 'Shelter Lama',
+        'latitude': -6.9735,
+        'longitude': 107.6310,
+        'window_days': 1,
+        'window_hours': 24,
+        'total_feedings': 3,
+        'verified_count': 3,
+        'pending_count': 0,
+        'need_score': 100.0,
+        'heatmap_level': 'RED',
+        'last_fed_at': now.subtract(const Duration(hours: 7)).toIso8601String(),
+      });
+      expect(redPoint.isLowActivity, isTrue);
+      expect(redPoint.activityBucketLabel, 'Butuh pakan (>6 jam)');
+      expect(redPoint.coverage, closeTo(1.0, 0.001));
     });
 
     test('FeedingSpotProvider menyediakan heatmapPoints dan toggleHeatmap', () {
@@ -601,13 +644,13 @@ void main() {
           ),
           findsOneWidget,
         );
-        expect(find.text('Rutin (24j)'), findsNothing);
+        expect(find.text('≤3j'), findsNothing);
 
         await tester.tap(find.byTooltip('Tampilkan heatmap 24 jam'));
         await tester.pump();
-        expect(find.text('Jarang'), findsOneWidget);
-        expect(find.text('Cukup'), findsOneWidget);
-        expect(find.text('Rutin (24j)'), findsOneWidget);
+        expect(find.text('≤3j'), findsOneWidget);
+        expect(find.text('3–6j'), findsOneWidget);
+        expect(find.text('>6j'), findsOneWidget);
 
         await tester.tap(find.byTooltip('Tutup peringatan peta'));
         await tester.pump();

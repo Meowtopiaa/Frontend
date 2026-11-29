@@ -382,15 +382,21 @@ class FeedingSpotModel {
   }
 
   bool get isActive => status.toLowerCase() == 'active';
-  bool get hasLowActivity =>
-      verifiedCount14Days != null && verifiedCount14Days! < 1;
-  String get activityLabel => verifiedCount14Days == null
-      ? 'Data belum tersedia'
-      : hasLowActivity
-      ? 'Jarang tercatat'
-      : verifiedCount14Days! < 3
-      ? 'Cukup tercatat'
-      : 'Rutin tercatat';
+
+  /// Status warna berbasis jeda waktu sejak feeding terverifikasi terakhir:
+  /// <= 3 jam (hijau), > 3..6 jam (kuning), > 6 jam atau belum pernah (merah).
+  bool get hasLowActivity {
+    if (lastFedAt == null) return true;
+    return DateTime.now().difference(lastFedAt!).inSeconds > 6 * 3600;
+  }
+
+  String get activityLabel {
+    if (lastFedAt == null) return 'Butuh pakan (>6 jam)';
+    final elapsedSeconds = DateTime.now().difference(lastFedAt!).inSeconds;
+    if (elapsedSeconds <= 3 * 3600) return 'Baru diisi (≤3 jam)';
+    if (elapsedSeconds <= 6 * 3600) return 'Perlu dicek (>3 jam)';
+    return 'Butuh pakan (>6 jam)';
+  }
 
   /// AFS-02 & MEOW-25 requirement: Fallback "Belum ada catatan"
   String get lastFedSentence {
@@ -435,6 +441,8 @@ class FeedingHeatmapPoint {
   final int pendingCount;
   final double needScore;
   final DateTime? lastFedAt;
+  final String? heatmapLevel;
+  final double? hoursSinceLastFed;
 
   const FeedingHeatmapPoint({
     required this.spotId,
@@ -450,10 +458,13 @@ class FeedingHeatmapPoint {
     this.pendingCount = 0,
     this.needScore = 100,
     this.lastFedAt,
+    this.heatmapLevel,
+    this.hoursSinceLastFed,
   });
 
   factory FeedingHeatmapPoint.fromJson(Map<String, dynamic> json) {
     final rawLastFed = json['last_fed_at']?.toString();
+    final rawHours = json['hours_since_last_fed'];
     return FeedingHeatmapPoint(
       spotId: (json['spot_id'] ?? json['id'] ?? '').toString(),
       code: (json['code'] ?? '').toString(),
@@ -468,6 +479,8 @@ class FeedingHeatmapPoint {
       pendingCount: (json['pending_count'] as num?)?.toInt() ?? 0,
       needScore: (json['need_score'] as num?)?.toDouble() ?? 100.0,
       lastFedAt: rawLastFed != null ? DateTime.tryParse(rawLastFed) : null,
+      heatmapLevel: json['heatmap_level']?.toString(),
+      hoursSinceLastFed: rawHours is num ? rawHours.toDouble() : null,
     );
   }
 
@@ -505,13 +518,35 @@ class FeedingHeatmapPoint {
     return target <= 0 ? 0.0 : (verifiedCount / target).clamp(0.0, 1.0);
   }
 
-  bool get isLowActivity => windowDays <= 1 ? verifiedCount < 1 : verifiedCount < 4;
-  bool get isMediumActivity =>
-      windowDays <= 1 ? (verifiedCount >= 1 && verifiedCount < 3) : (verifiedCount >= 4 && verifiedCount < 10);
+  /// Selisih jam sejak feeding terverifikasi terakhir.
+  double? get elapsedHours {
+    if (lastFedAt != null) {
+      final seconds = DateTime.now().difference(lastFedAt!).inSeconds;
+      return seconds < 0 ? 0.0 : seconds / 3600.0;
+    }
+    return hoursSinceLastFed;
+  }
+
+  /// Hijau: baru diberi makan (<= 3 jam).
+  bool get isFresh {
+    final h = elapsedHours;
+    if (h != null) return h <= 3.0;
+    return heatmapLevel?.toUpperCase() == 'GREEN';
+  }
+
+  /// Kuning: lewat 3 jam hingga 6 jam sejak feeding terakhir.
+  bool get isMediumActivity {
+    final h = elapsedHours;
+    if (h != null) return h > 3.0 && h <= 6.0;
+    return heatmapLevel?.toUpperCase() == 'YELLOW';
+  }
+
+  /// Merah: lewat 6 jam sejak feeding terakhir atau belum pernah diberi makan.
+  bool get isLowActivity => !isFresh && !isMediumActivity;
 
   String get activityBucketLabel {
-    if (isLowActivity) return 'Jarang tercatat';
-    if (isMediumActivity) return 'Cukup tercatat';
-    return 'Rutin tercatat';
+    if (isLowActivity) return 'Butuh pakan (>6 jam)';
+    if (isMediumActivity) return 'Perlu dicek (>3 jam)';
+    return 'Baru diisi (≤3 jam)';
   }
 }

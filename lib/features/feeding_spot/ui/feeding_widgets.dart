@@ -321,13 +321,13 @@ class _CampusSpotMapState extends State<CampusSpotMap> {
   }
 
   Color _heatmapFillColor(FeedingHeatmapPoint point) {
-    if (point.isLowActivity) return const Color(0x59EA580C);
+    if (point.isLowActivity) return const Color(0x59DC2626);
     if (point.isMediumActivity) return const Color(0x59F59E0B);
     return const Color(0x5216A34A);
   }
 
   Color _heatmapBorderColor(FeedingHeatmapPoint point) {
-    if (point.isLowActivity) return const Color(0xB3EA580C);
+    if (point.isLowActivity) return const Color(0xB3DC2626);
     if (point.isMediumActivity) return const Color(0xB3D97706);
     return const Color(0xB315803D);
   }
@@ -591,24 +591,24 @@ class _CampusSpotMapState extends State<CampusSpotMap> {
                       child: const Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.circle, size: 9, color: Color(0xFFEA580C)),
+                          Icon(Icons.circle, size: 9, color: Color(0xFF16A34A)),
                           SizedBox(width: 3),
                           Text(
-                            'Jarang',
+                            '≤3j',
                             style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: MeowStyle.ink),
                           ),
                           SizedBox(width: 6),
                           Icon(Icons.circle, size: 9, color: Color(0xFFD97706)),
                           SizedBox(width: 3),
                           Text(
-                            'Cukup',
+                            '3–6j',
                             style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: MeowStyle.ink),
                           ),
                           SizedBox(width: 6),
-                          Icon(Icons.circle, size: 9, color: Color(0xFF16A34A)),
+                          Icon(Icons.circle, size: 9, color: Color(0xFFDC2626)),
                           SizedBox(width: 3),
-                          const Text(
-                            'Rutin (24j)',
+                          Text(
+                            '>6j',
                             style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: MeowStyle.ink),
                           ),
                         ],
