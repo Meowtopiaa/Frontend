@@ -1,5 +1,8 @@
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
+
+import '../../../core/constants/app_constants.dart';
 import 'feeding_spot_model.dart';
 
 enum FeedingStatus { underReview, verified, rejected }
@@ -70,11 +73,14 @@ class FeedingSubmission {
     this.rewardStatus = 'PENDING',
     this.rewardCapped = false,
     this.evidence = const [],
+    this.evidenceUrls = const [],
     this.notes = '',
     this.catId,
     this.potentialPoints,
     this.creditedPoints = 0,
     this.reason,
+    this.appealStatus = 'NONE',
+    this.appealReason,
   });
   final String id;
   final String? feedingRecordRef;
@@ -86,12 +92,16 @@ class FeedingSubmission {
   final String foodType;
   final String quantity;
   final List<FeedingEvidence> evidence;
+  final List<String> evidenceUrls;
   FeedingEvidence? get photo => evidence.isEmpty ? null : evidence.first;
+  String? get firstEvidenceUrl => evidenceUrls.isEmpty ? null : evidenceUrls.first;
   final String notes;
   final String? catId;
   final int? potentialPoints;
   final int creditedPoints;
   final String? reason;
+  final String appealStatus;
+  final String? appealReason;
 
   factory FeedingSubmission.fromJson(
     Map<String, dynamic> json, {
@@ -105,13 +115,17 @@ class FeedingSubmission {
       _ => FeedingStatus.underReview,
     };
 
-    final spotJson = json['spot'] is Map<String, dynamic>
-        ? json['spot'] as Map<String, dynamic>
+    final spotJson = json['spot'] is Map
+        ? Map<String, dynamic>.from(json['spot'] as Map)
         : null;
 
-    final spot = spotJson != null
+    final parsedSpot = spotJson != null
         ? FeedingSpotModel.fromJson(spotJson)
+        : null;
+    final spot = (parsedSpot != null && parsedSpot.name.trim().isNotEmpty)
+        ? parsedSpot
         : (fallbackSpot ??
+            parsedSpot ??
             const FeedingSpotModel(
               id: '',
               name: 'Spot Pakan Kampus',
@@ -124,15 +138,34 @@ class FeedingSubmission {
               bowlCondition: 'unknown',
             ));
 
-    final points = (json['points_awarded'] as num?)?.toInt() ?? 0;
-    final potential = (json['potential_points'] as num?)?.toInt();
+    final points = _parseInt(json['points_awarded']) ?? 0;
+    final potential = _parseInt(json['potential_points']);
+    final rawEvidences = (json['evidences'] as List?) ?? const [];
+    final remoteUrls = <String>[
+      for (final item in rawEvidences)
+        if (item is Map)
+          ...[
+            (item['signed_url'] ?? item['media_url'] ?? item['url'])
+                    ?.toString()
+                    .trim() ??
+                '',
+          ].where((u) => u.isNotEmpty).map(_resolveMediaUrl),
+      if (json['evidence_urls'] is List)
+        for (final u in json['evidence_urls'] as List)
+          if (u != null && u.toString().trim().isNotEmpty)
+            _resolveMediaUrl(u.toString().trim()),
+    ];
 
     return FeedingSubmission(
       id: (json['id'] ?? json['activity_id'] ?? '').toString(),
       feedingRecordRef: json['feeding_record_ref']?.toString(),
       spot: spot,
       createdAt: DateTime.tryParse(
-            (json['submitted_at'] ?? json['scanned_at'] ?? '').toString(),
+            (json['submitted_at'] ??
+                    json['scanned_at'] ??
+                    json['created_at'] ??
+                    '')
+                .toString(),
           ) ??
           DateTime.now(),
       status: parsedStatus,
@@ -141,12 +174,36 @@ class FeedingSubmission {
       foodType: (json['food_type'] ?? 'dry_food').toString(),
       quantity: (json['food_amount'] ?? '1 mangkuk').toString(),
       evidence: localEvidence ?? const [],
+      evidenceUrls: remoteUrls,
       notes: (json['notes'] ?? '').toString(),
       catId: json['cat_id']?.toString(),
       potentialPoints: potential ?? (points > 0 ? points : 10),
       creditedPoints: points,
       reason: json['rejection_reason']?.toString(),
+      appealStatus: (json['appeal_status'] ?? 'NONE').toString(),
+      appealReason: json['appeal_reason']?.toString(),
     );
+  }
+
+  static int? _parseInt(dynamic value) {
+    if (value == null) return null;
+    if (value is num) return value.toInt();
+    return int.tryParse(value.toString());
+  }
+
+  static String _resolveMediaUrl(String raw) {
+    if (raw.startsWith('http://') || raw.startsWith('https://')) {
+      if (kIsWeb && raw.contains('10.0.2.2')) {
+        return raw.replaceFirst('10.0.2.2', 'localhost');
+      }
+      return raw;
+    }
+    var base = AppConstants.apiBaseUrl;
+    if (kIsWeb && base.contains('10.0.2.2')) {
+      base = base.replaceFirst('10.0.2.2', 'localhost');
+    }
+    final origin = base.replaceFirst(RegExp(r'/api/v1/?$'), '');
+    return raw.startsWith('/') ? '$origin$raw' : '$origin/$raw';
   }
 
   String get statusLabel => switch (status) {

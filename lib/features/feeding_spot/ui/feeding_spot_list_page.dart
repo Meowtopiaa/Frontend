@@ -34,7 +34,7 @@ class _FeedingSpotListPageState extends State<FeedingSpotListPage> {
         _query.toLowerCase(),
       );
       final filter = switch (_filter) {
-        'Jarang tercatat' => spot.isActive && spot.hasLowActivity,
+        'Butuh pakan' => spot.isActive && spot.hasLowActivity,
         'Favorit' => provider.isFavorite(spot.id),
         'Aktif' => spot.isActive,
         _ => true,
@@ -152,7 +152,7 @@ class _FeedingSpotListPageState extends State<FeedingSpotListPage> {
                 children: [
                   for (final filter in [
                     'Semua',
-                    'Jarang tercatat',
+                    'Butuh pakan',
                     'Aktif',
                     'Favorit',
                   ])
@@ -215,7 +215,7 @@ class _FeedingSpotListPageState extends State<FeedingSpotListPage> {
                                   : MeowStyle.brown,
                             ),
                             label: Text(
-                              provider.showHeatmap ? 'Heatmap: On' : 'Heatmap 14h',
+                              provider.showHeatmap ? 'Heatmap: On' : 'Heatmap 24j',
                               style: const TextStyle(fontSize: 11),
                             ),
                           ),
@@ -267,7 +267,7 @@ class _FeedingSpotListPageState extends State<FeedingSpotListPage> {
                     ),
                     const SizedBox(height: 10),
                     const Text(
-                      'Warna heatmap menunjukkan aktivitas tercatat 14 hari terakhir, bukan tingkat lapar kucing.',
+                      'Warna heatmap menunjukkan aktivitas tercatat harian (24 jam, reset 00:00 WIB), bukan tingkat lapar kucing.',
                       style: TextStyle(fontSize: 10, color: MeowStyle.brown),
                       textAlign: TextAlign.center,
                     ),
@@ -398,7 +398,7 @@ class _FeedingSpotListPageState extends State<FeedingSpotListPage> {
                         Text(
                           spot.verifiedCount14Days == null
                               ? 'Belum tersedia'
-                              : '${spot.verifiedCount14Days}x / 14 hari',
+                              : '${spot.verifiedCount14Days}x / 24 jam',
                           style: const TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w600,

@@ -321,13 +321,13 @@ class _CampusSpotMapState extends State<CampusSpotMap> {
   }
 
   Color _heatmapFillColor(FeedingHeatmapPoint point) {
-    if (point.isLowActivity) return const Color(0x59EA580C);
+    if (point.isLowActivity) return const Color(0x59DC2626);
     if (point.isMediumActivity) return const Color(0x59F59E0B);
     return const Color(0x5216A34A);
   }
 
   Color _heatmapBorderColor(FeedingHeatmapPoint point) {
-    if (point.isLowActivity) return const Color(0xB3EA580C);
+    if (point.isLowActivity) return const Color(0xB3DC2626);
     if (point.isMediumActivity) return const Color(0xB3D97706);
     return const Color(0xB315803D);
   }
@@ -433,20 +433,21 @@ class _CampusSpotMapState extends State<CampusSpotMap> {
                 ),
               ),
               children: [
-                TileLayer(
-                  key: ValueKey('osm-tiles-$_tileLayerGeneration'),
-                  urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                  userAgentPackageName: 'id.meowtopia.meowtopia',
-                  errorTileCallback: (tile, error, stackTrace) {
-                    if (mounted && !_tileLoadFailed) {
-                      WidgetsBinding.instance.addPostFrameCallback((_) {
-                        if (mounted && !_tileLoadFailed) {
-                          setState(() => _tileLoadFailed = true);
-                        }
-                      });
-                    }
-                  },
-                ),
+                if (!widget.simulateTileError)
+                  TileLayer(
+                    key: ValueKey('osm-tiles-$_tileLayerGeneration'),
+                    urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                    userAgentPackageName: 'id.meowtopia.meowtopia',
+                    errorTileCallback: (tile, error, stackTrace) {
+                      if (mounted && !_tileLoadFailed) {
+                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                          if (mounted && !_tileLoadFailed) {
+                            setState(() => _tileLoadFailed = true);
+                          }
+                        });
+                      }
+                    },
+                  ),
                 // Area Luar Jangkauan Kampus (Diagonal Orange Hatch Lines + Grid Boundary sesuai acuan)
                 const _CampusBoundaryOverlay(boundary: telkomBoundary),
                 // Layer Heatmap Aktivitas Tercatat 14 Hari (MEOW-26)
@@ -591,24 +592,24 @@ class _CampusSpotMapState extends State<CampusSpotMap> {
                       child: const Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.circle, size: 9, color: Color(0xFFEA580C)),
+                          Icon(Icons.circle, size: 9, color: Color(0xFF16A34A)),
                           SizedBox(width: 3),
                           Text(
-                            'Jarang',
+                            '≤3j',
                             style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: MeowStyle.ink),
                           ),
                           SizedBox(width: 6),
                           Icon(Icons.circle, size: 9, color: Color(0xFFD97706)),
                           SizedBox(width: 3),
                           Text(
-                            'Cukup',
+                            '3–6j',
                             style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: MeowStyle.ink),
                           ),
                           SizedBox(width: 6),
-                          Icon(Icons.circle, size: 9, color: Color(0xFF16A34A)),
+                          Icon(Icons.circle, size: 9, color: Color(0xFFDC2626)),
                           SizedBox(width: 3),
                           Text(
-                            'Rutin (14h)',
+                            '>6j',
                             style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: MeowStyle.ink),
                           ),
                         ],
@@ -669,8 +670,8 @@ class _CampusSpotMapState extends State<CampusSpotMap> {
                     child: IconButton(
                       padding: EdgeInsets.zero,
                       tooltip: _effectiveShowHeatmap
-                          ? 'Sembunyikan heatmap 14 hari'
-                          : 'Tampilkan heatmap 14 hari',
+                          ? 'Sembunyikan heatmap 24 jam'
+                          : 'Tampilkan heatmap 24 jam',
                       onPressed: _handleToggleHeatmap,
                       icon: Icon(
                         Icons.local_fire_department_rounded,
