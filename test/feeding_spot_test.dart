@@ -1,3 +1,6 @@
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -5,13 +8,16 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:provider/provider.dart';
 import 'package:meowtopia/core/hub/cat_action_registry.dart';
 import 'package:meowtopia/core/hub/register_actions.dart';
+import 'package:meowtopia/core/network/api_exception.dart';
 import 'package:meowtopia/core/scanner/qr_parser.dart';
 import 'package:meowtopia/core/widgets/loading_indicator.dart';
 import 'package:meowtopia/core/widgets/page_transition_overlay.dart';
 import 'package:meowtopia/core/widgets/walking_cat_loader.dart';
+import 'package:meowtopia/features/feeding_spot/data/feeding_session.dart';
 import 'package:meowtopia/features/feeding_spot/data/feeding_spot_model.dart';
 import 'package:meowtopia/features/feeding_spot/feeding_spot_actions.dart';
 import 'package:meowtopia/features/feeding_spot/logic/feeding_spot_provider.dart';
+import 'package:meowtopia/features/feeding_spot/ui/feeding_spot_detail_page.dart';
 import 'package:meowtopia/features/feeding_spot/ui/feeding_widgets.dart';
 import 'package:meowtopia/features/feeding_spot/ui/scan_spot_page.dart';
 
@@ -122,6 +128,130 @@ void main() {
         session.spot.locationName,
         'Telkom University Landmark Tower (TULT)',
       );
+    });
+
+    test('Tidak ada cooldown 6 jam: spot sama dapat langsung dibuka ulang setelah submit', () async {
+      final provider = FeedingSpotProvider(isDemo: true);
+      final s1 = await provider.openSession('SPOT-TULT-01');
+      provider.addEvidence(
+        FeedingEvidence(
+          bytes: Uint8List.fromList([137, 80, 78, 71, 13, 10, 26, 10]),
+          capturedAt: DateTime.now(),
+        ),
+      );
+      final submitted1 = await provider.submitSession();
+      expect(submitted1.status, FeedingStatus.underReview);
+
+      final s2 = await provider.openSession('SPOT-TULT-01');
+      expect(s2.spot.code, 'SPOT-TULT-01');
+      expect(s2.id, isNot(equals(s1.id)));
+    });
+
+    test('appealSubmission memvalidasi alasan >= 10 karakter dan mengubah status ditolak menjadi underReview', () async {
+      final provider = FeedingSpotProvider(isDemo: true);
+      expect(
+        () => provider.appealSubmission('CONTOH-100', 'pendek'),
+        throwsA(isA<StateError>()),
+      );
+
+      final updated = await provider.appealSubmission(
+        'CONTOH-100',
+        'Foto diambil langsung di lokasi spot pakan dengan wadah bersih.',
+      );
+      expect(updated.status, FeedingStatus.underReview);
+      expect(updated.appealStatus, 'PENDING');
+      expect(
+        updated.appealReason,
+        'Foto diambil langsung di lokasi spot pakan dengan wadah bersih.',
+      );
+    });
+
+    test('FeedingSpotModel.fromJson memetakan banyak kucing dalam satu spot (multi-cat)', () {
+      final model = FeedingSpotModel.fromJson({
+        'id': '01JAFS00000000000000000999',
+        'code': 'SPOT-TULT-99',
+        'name': 'Spot TULT Multi Kucing',
+        'latitude': -6.9693,
+        'longitude': 107.62815,
+        'status': 'ACTIVE',
+        'cats': [
+          {'id': '01CAT000000000000000000001', 'unique_code': 'CAT001', 'name': 'Oyen', 'color_pattern': 'Orange Tabby'},
+          {'id': '01CAT000000000000000000002', 'unique_code': 'CAT002', 'name': 'Miko', 'color_pattern': 'Calico'},
+          {'id': '01CAT000000000000000000003', 'unique_code': 'CAT003', 'name': 'Luna', 'color_pattern': 'Tuxedo'},
+        ],
+      });
+
+      expect(model.cats.length, 3);
+      expect(model.cats.map((c) => c.name).toList(), ['Oyen', 'Miko', 'Luna']);
+      expect(model.cats.first.uniqueCode, 'CAT001');
+    });
+
+    test('extractErrorMessage membuka bungkus DioException -> ApiException untuk QR_REVOKED dan 401', () {
+      final provider = FeedingSpotProvider(isDemo: false);
+      final req = RequestOptions(path: '/feeding/activities');
+      final revokedErr = DioException(
+        requestOptions: req,
+        error: ApiException(
+          message: 'QR revoked',
+          statusCode: 422,
+          code: 'QR_REVOKED',
+        ),
+      );
+      expect(
+        provider.extractErrorMessageForTest(revokedErr),
+        contains('QR_REVOKED'),
+      );
+
+      final unauthErr = DioException(
+        requestOptions: req,
+        error: ApiException(
+          message: 'Unauthenticated',
+          statusCode: 401,
+          code: 'UNAUTHENTICATED',
+        ),
+      );
+      expect(
+        provider.extractErrorMessageForTest(unauthErr),
+        contains('login terlebih dahulu'),
+      );
+    });
+
+    testWidgets('FeedingSpotDetailPage menampilkan seluruh daftar foto multi-kucing dan membuka modal detail saat diklik', (tester) async {
+      tester.view.physicalSize = const Size(430, 2400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final provider = FeedingSpotProvider(isDemo: true);
+      final tult = provider.spots.firstWhere((s) => s.code == 'SPOT-TULT-01');
+
+      await tester.pumpWidget(
+        ChangeNotifierProvider<FeedingSpotProvider>.value(
+          value: provider,
+          child: MaterialApp(
+            home: FeedingSpotDetailPage(spotId: tult.id),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('Kucing di spot ini'), findsOneWidget);
+      expect(find.text('3 kucing'), findsOneWidget);
+      expect(find.text('Oyen'), findsOneWidget);
+      expect(find.text('Miko'), findsOneWidget);
+      expect(find.text('Luna'), findsOneWidget);
+      // Pastikan kartu menampilkan foto kucing (Image widget)
+      expect(find.byType(Image), findsWidgets);
+
+      // Ketuk kartu kucing Oyen -> muncul modal detail kucing lengkap
+      await tester.tap(find.text('Oyen'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 450));
+
+      expect(find.text('Tentang kucing ini'), findsOneWidget);
+      expect(find.text('Jantan'), findsOneWidget);
+      expect(find.text('Sudah steril'), findsOneWidget);
+      expect(find.text('Tutup'), findsOneWidget);
     });
   });
 
@@ -404,27 +534,72 @@ void main() {
     });
   });
 
-  group('Map Tile Error & 14-Day Heatmap Tests (MEOW-26)', () {
-    test('FeedingHeatmapPoint.fromJson memetakan kontrak /feeding/heatmap', () {
-      final point = FeedingHeatmapPoint.fromJson({
+  group('Map Tile Error & Recency Heatmap Tests (MEOW-26)', () {
+    test('FeedingHeatmapPoint.fromJson memetakan warna heatmap berbasis jeda 3 jam & 6 jam', () {
+      final now = DateTime.now().toUtc();
+
+      // <= 3 jam -> Hijau (Baru diisi)
+      final greenPoint = FeedingHeatmapPoint.fromJson({
         'spot_id': '01SPOT00000000000000000001',
         'code': 'SPOT-TULT-01',
         'name': 'Shelter TULT',
         'latitude': -6.9693,
         'longitude': 107.62815,
-        'window_days': 14,
-        'total_feedings': 5,
-        'verified_count': 3,
-        'pending_count': 2,
-        'need_score': 78.57,
-        'last_fed_at': '2026-11-24T08:00:00Z',
+        'window_days': 1,
+        'window_hours': 24,
+        'total_feedings': 1,
+        'verified_count': 1,
+        'pending_count': 0,
+        'need_score': 16.7,
+        'heatmap_level': 'GREEN',
+        'last_fed_at': now.subtract(const Duration(hours: 1)).toIso8601String(),
       });
+      expect(greenPoint.windowHours, 24);
+      expect(greenPoint.isFresh, isTrue);
+      expect(greenPoint.isMediumActivity, isFalse);
+      expect(greenPoint.isLowActivity, isFalse);
+      expect(greenPoint.activityBucketLabel, 'Baru diisi (≤3 jam)');
 
-      expect(point.spotId, '01SPOT00000000000000000001');
-      expect(point.verifiedCount, 3);
-      expect(point.isLowActivity, isTrue);
-      expect(point.activityBucketLabel, 'Jarang tercatat');
-      expect(point.coverage, closeTo(3 / 14, 0.001));
+      // > 3 jam s/d 6 jam -> Kuning (Perlu dicek)
+      final yellowPoint = FeedingHeatmapPoint.fromJson({
+        'spot_id': '01SPOT00000000000000000002',
+        'code': 'SPOT-GKU-01',
+        'name': 'Shelter GKU',
+        'latitude': -6.9729,
+        'longitude': 107.6303,
+        'window_days': 1,
+        'window_hours': 24,
+        'total_feedings': 3,
+        'verified_count': 3,
+        'pending_count': 0,
+        'need_score': 66.7,
+        'heatmap_level': 'YELLOW',
+        'last_fed_at': now.subtract(const Duration(hours: 4)).toIso8601String(),
+      });
+      expect(yellowPoint.isFresh, isFalse);
+      expect(yellowPoint.isMediumActivity, isTrue);
+      expect(yellowPoint.isLowActivity, isFalse);
+      expect(yellowPoint.activityBucketLabel, 'Perlu dicek (>3 jam)');
+
+      // > 6 jam (meski sudah 3x pagi hari) -> Merah (Butuh pakan)
+      final redPoint = FeedingHeatmapPoint.fromJson({
+        'spot_id': '01SPOT00000000000000000003',
+        'code': 'SPOT-TULT-02',
+        'name': 'Shelter Lama',
+        'latitude': -6.9735,
+        'longitude': 107.6310,
+        'window_days': 1,
+        'window_hours': 24,
+        'total_feedings': 3,
+        'verified_count': 3,
+        'pending_count': 0,
+        'need_score': 100.0,
+        'heatmap_level': 'RED',
+        'last_fed_at': now.subtract(const Duration(hours: 7)).toIso8601String(),
+      });
+      expect(redPoint.isLowActivity, isTrue);
+      expect(redPoint.activityBucketLabel, 'Butuh pakan (>6 jam)');
+      expect(redPoint.coverage, closeTo(1.0, 0.001));
     });
 
     test('FeedingSpotProvider menyediakan heatmapPoints dan toggleHeatmap', () {
@@ -445,7 +620,7 @@ void main() {
     });
 
     testWidgets(
-      'CampusSpotMap menampilkan banner error tile saat gagal muat & toggle legend heatmap 14 hari',
+      'CampusSpotMap menampilkan banner error tile saat gagal muat & toggle legend heatmap 24 jam',
       (tester) async {
         final provider = FeedingSpotProvider(isDemo: true);
 
@@ -469,13 +644,13 @@ void main() {
           ),
           findsOneWidget,
         );
-        expect(find.text('Rutin (14h)'), findsNothing);
+        expect(find.text('≤3j'), findsNothing);
 
-        await tester.tap(find.byTooltip('Tampilkan heatmap 14 hari'));
+        await tester.tap(find.byTooltip('Tampilkan heatmap 24 jam'));
         await tester.pump();
-        expect(find.text('Jarang'), findsOneWidget);
-        expect(find.text('Cukup'), findsOneWidget);
-        expect(find.text('Rutin (14h)'), findsOneWidget);
+        expect(find.text('≤3j'), findsOneWidget);
+        expect(find.text('3–6j'), findsOneWidget);
+        expect(find.text('>6j'), findsOneWidget);
 
         await tester.tap(find.byTooltip('Tutup peringatan peta'));
         await tester.pump();

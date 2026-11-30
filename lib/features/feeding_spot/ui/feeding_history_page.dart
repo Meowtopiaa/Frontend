@@ -35,9 +35,12 @@ class _FeedingHistoryPageState extends State<FeedingHistoryPage> {
         .toList();
     return MeowPage(
       title: 'Riwayat Spot Makan',
-      child: ListView(
-        padding: MeowPage.scrollPadding(context),
-        children: [
+      child: RefreshIndicator(
+        onRefresh: () => provider.fetchMyActivities(),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: MeowPage.scrollPadding(context),
+          children: [
           const Text(
             'Jejak Pemberian Makan',
             style: TextStyle(
@@ -135,6 +138,12 @@ class _FeedingHistoryPageState extends State<FeedingHistoryPage> {
               padding: EdgeInsets.symmetric(vertical: 28),
               child: LoadingIndicator(),
             )
+          else if (provider.historyErrorMessage != null && items.isEmpty)
+            FeedingMessage(
+              provider.historyErrorMessage!,
+              action: 'Coba lagi',
+              onAction: () => provider.fetchMyActivities(),
+            )
           else if (items.isEmpty)
             const FeedingMessage(
               'Belum ada kegiatan dalam kategori ini. Kegiatan baru akan muncul setelah bukti dikirim.',
@@ -186,6 +195,19 @@ class _FeedingHistoryPageState extends State<FeedingHistoryPage> {
                                 width: 65,
                                 height: 65,
                                 fit: BoxFit.cover,
+                              )
+                            : item.firstEvidenceUrl != null
+                            ? Image.network(
+                                item.firstEvidenceUrl!,
+                                width: 65,
+                                height: 65,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, __, ___) => Image.asset(
+                                  'assets/images/figma/feeding-proof-summary.png',
+                                  width: 65,
+                                  height: 65,
+                                  fit: BoxFit.cover,
+                                ),
                               )
                             : Image.asset(
                                 'assets/images/figma/feeding-proof-summary.png',
@@ -256,6 +278,7 @@ class _FeedingHistoryPageState extends State<FeedingHistoryPage> {
             onPressed: () => context.push('/feeding/scan'),
           ),
         ],
+        ),
       ),
     );
   }

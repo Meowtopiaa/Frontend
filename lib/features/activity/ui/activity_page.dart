@@ -35,21 +35,29 @@ class _ActivityPageState extends State<ActivityPage> {
     final userId = context.watch<AuthProvider>().user?.id;
     if (userId != _userId) {
       _userId = userId;
-      _request = userId == null || context.read<FeedingSpotProvider>().isDemo
-          ? null
-          : _service.getMyActivities();
+      final feeding = context.read<FeedingSpotProvider>();
+      if (userId == null || feeding.isDemo) {
+        _request = null;
+      } else {
+        _request = _service.getMyActivities();
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            context.read<FeedingSpotProvider>().fetchMyActivities();
+          }
+        });
+      }
     }
   }
 
   Future<void> _refresh() async {
-    if (_userId == null || context.read<FeedingSpotProvider>().isDemo) return;
+    final feeding = context.read<FeedingSpotProvider>();
+    if (_userId == null || feeding.isDemo) return;
     final request = _service.getMyActivities();
     setState(() => _request = request);
-    try {
-      await request;
-    } catch (_) {
-      /* FutureBuilder renders the request error. */
-    }
+    await Future.wait([
+      feeding.fetchMyActivities(),
+      request.then<void>((_) {}).catchError((_) {}),
+    ]);
   }
 
   @override
@@ -61,12 +69,21 @@ class _ActivityPageState extends State<ActivityPage> {
       child: FutureBuilder<List<ActivityEntry>>(
         future: _request,
         builder: (context, snapshot) {
-          final entries = feeding.isDemo
-              ? [
-                  ...feeding.history.map(ActivityEntry.fromFeeding),
-                  ..._examples,
-                ]
+          final feedingEntries = feeding.history
+              .map(ActivityEntry.fromFeeding)
+              .toList();
+          final seenIds = <String>{for (final e in feedingEntries) e.id};
+          final rawServerEntries = feeding.isDemo
+              ? _examples
               : [...?snapshot.data];
+          final entries = <ActivityEntry>[
+            ...feedingEntries,
+            for (final entry in rawServerEntries)
+              if (seenIds.add(entry.id) &&
+                  !(entry.feature == AppFeature.feeding &&
+                      seenIds.contains('feeding-${entry.id}')))
+                entry,
+          ];
           entries.sort(
             (a, b) => (b.createdAt ?? DateTime(1970)).compareTo(
               a.createdAt ?? DateTime(1970),
@@ -75,6 +92,15 @@ class _ActivityPageState extends State<ActivityPage> {
           final visible = entries
               .where((entry) => _filter == null || entry.feature == _filter)
               .toList();
+          final isLoading =
+              !feeding.isDemo &&
+              entries.isEmpty &&
+              (snapshot.connectionState == ConnectionState.waiting ||
+                  feeding.isLoadingHistory);
+          final hasError =
+              !feeding.isDemo &&
+              entries.isEmpty &&
+              (snapshot.hasError || feeding.historyErrorMessage != null);
           return RefreshIndicator(
             onRefresh: _refresh,
             child: ListView(
@@ -125,18 +151,18 @@ class _ActivityPageState extends State<ActivityPage> {
                       ],
                     ),
                   )
-                else if (snapshot.connectionState == ConnectionState.waiting &&
-                    !feeding.isDemo)
+                else if (isLoading)
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 28),
                     child: LoadingIndicator(),
                   )
-                else if (snapshot.hasError && !feeding.isDemo)
+                else if (hasError)
                   GlassCard(
                     child: Column(
                       children: [
-                        const Text(
-                          'Riwayat aktivitas belum dapat dimuat. Silakan coba lagi.',
+                        Text(
+                          feeding.historyErrorMessage ??
+                              'Riwayat aktivitas belum dapat dimuat. Silakan coba lagi.',
                           textAlign: TextAlign.center,
                         ),
                         const SizedBox(height: 14),
