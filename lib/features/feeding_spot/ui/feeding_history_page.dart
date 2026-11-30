@@ -35,9 +35,12 @@ class _FeedingHistoryPageState extends State<FeedingHistoryPage> {
         .toList();
     return MeowPage(
       title: 'Riwayat Spot Makan',
-      child: ListView(
-        padding: MeowPage.scrollPadding(context),
-        children: [
+      child: RefreshIndicator(
+        onRefresh: () => provider.fetchMyActivities(),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: MeowPage.scrollPadding(context),
+          children: [
           const Text(
             'Jejak Pemberian Makan',
             style: TextStyle(
@@ -134,6 +137,12 @@ class _FeedingHistoryPageState extends State<FeedingHistoryPage> {
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 28),
               child: LoadingIndicator(),
+            )
+          else if (provider.historyErrorMessage != null && items.isEmpty)
+            FeedingMessage(
+              provider.historyErrorMessage!,
+              action: 'Coba lagi',
+              onAction: () => provider.fetchMyActivities(),
             )
           else if (items.isEmpty)
             const FeedingMessage(
@@ -269,6 +278,7 @@ class _FeedingHistoryPageState extends State<FeedingHistoryPage> {
             onPressed: () => context.push('/feeding/scan'),
           ),
         ],
+        ),
       ),
     );
   }

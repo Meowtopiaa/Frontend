@@ -433,20 +433,21 @@ class _CampusSpotMapState extends State<CampusSpotMap> {
                 ),
               ),
               children: [
-                TileLayer(
-                  key: ValueKey('osm-tiles-$_tileLayerGeneration'),
-                  urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                  userAgentPackageName: 'id.meowtopia.meowtopia',
-                  errorTileCallback: (tile, error, stackTrace) {
-                    if (mounted && !_tileLoadFailed) {
-                      WidgetsBinding.instance.addPostFrameCallback((_) {
-                        if (mounted && !_tileLoadFailed) {
-                          setState(() => _tileLoadFailed = true);
-                        }
-                      });
-                    }
-                  },
-                ),
+                if (!widget.simulateTileError)
+                  TileLayer(
+                    key: ValueKey('osm-tiles-$_tileLayerGeneration'),
+                    urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                    userAgentPackageName: 'id.meowtopia.meowtopia',
+                    errorTileCallback: (tile, error, stackTrace) {
+                      if (mounted && !_tileLoadFailed) {
+                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                          if (mounted && !_tileLoadFailed) {
+                            setState(() => _tileLoadFailed = true);
+                          }
+                        });
+                      }
+                    },
+                  ),
                 // Area Luar Jangkauan Kampus (Diagonal Orange Hatch Lines + Grid Boundary sesuai acuan)
                 const _CampusBoundaryOverlay(boundary: telkomBoundary),
                 // Layer Heatmap Aktivitas Tercatat 14 Hari (MEOW-26)

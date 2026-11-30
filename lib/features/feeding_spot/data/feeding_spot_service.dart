@@ -141,13 +141,26 @@ class FeedingSpotService {
     return (response.data['data'] as Map<String, dynamic>?) ?? {};
   }
 
+  List<dynamic> _extractList(dynamic raw) {
+    if (raw is List) return raw;
+    if (raw is Map) {
+      if (raw['data'] is List) return raw['data'] as List;
+      if (raw['items'] is List) return raw['items'] as List;
+    }
+    return const [];
+  }
+
   Future<List<FeedingSubmission>> getMyActivities(
     Map<String, FeedingSpotModel> spotsById,
   ) async {
     final response = await _client.get('/feeding/activities/mine');
-    final list = (response.data['data'] as List?) ?? const [];
-    return list.whereType<Map<String, dynamic>>().map((json) {
-      final spotJson = json['spot'] as Map<String, dynamic>?;
+    final body = response.data;
+    final list = body is Map ? _extractList(body['data']) : _extractList(body);
+    return list.whereType<Map>().map((rawItem) {
+      final json = Map<String, dynamic>.from(rawItem);
+      final spotJson = json['spot'] is Map
+          ? Map<String, dynamic>.from(json['spot'] as Map)
+          : null;
       final spotId =
           json['spot_id']?.toString() ?? spotJson?['id']?.toString() ?? '';
       final fallbackSpot =

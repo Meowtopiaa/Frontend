@@ -38,6 +38,7 @@ class FeedingSpotProvider extends ChangeNotifier {
   bool _showHeatmap = false;
   bool _loaded = false;
   String? _errorMessage;
+  String? _historyErrorMessage;
 
   List<FeedingSpotModel> get spots => List.unmodifiable(
     _spots.where((s) => s.status.toLowerCase() != 'inactive'),
@@ -59,6 +60,7 @@ class FeedingSpotProvider extends ChangeNotifier {
   bool get isLoadingHeatmap => _isLoadingHeatmap;
   bool get showHeatmap => _showHeatmap;
   String? get errorMessage => _errorMessage;
+  String? get historyErrorMessage => _historyErrorMessage;
   int get pendingCount =>
       _history.where((s) => s.status == FeedingStatus.underReview).length;
   int get creditedPoints =>
@@ -146,7 +148,7 @@ class FeedingSpotProvider extends ChangeNotifier {
     try {
       if (!isDemo) {
         _spots = await _service.getSpots();
-        await fetchMyActivities();
+        await fetchMyActivities(silentAuthError: true);
       } else {
         // Coba sinkronisasi data spot aktual dari backend bila server aktif,
         // dengan fallback otomatis ke data contoh apabila berjalan secara offline.
@@ -172,18 +174,54 @@ class FeedingSpotProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> fetchMyActivities() async {
+  Future<void> fetchMyActivities({bool silentAuthError = false}) async {
     if (isDemo || _isLoadingHistory) return;
     _isLoadingHistory = true;
+    _historyErrorMessage = null;
     notifyListeners();
     try {
       final spotsMap = {for (final s in _spots) s.id: s};
       final items = await _service.getMyActivities(spotsMap);
+      final localEvidenceById = {
+        for (final existing in _history)
+          if (existing.evidence.isNotEmpty) existing.id: existing.evidence,
+      };
+      final merged = items.map((item) {
+        final localEvidence = localEvidenceById[item.id];
+        if (localEvidence == null || item.evidence.isNotEmpty) return item;
+        return FeedingSubmission(
+          id: item.id,
+          feedingRecordRef: item.feedingRecordRef,
+          spot: item.spot,
+          createdAt: item.createdAt,
+          status: item.status,
+          rewardStatus: item.rewardStatus,
+          rewardCapped: item.rewardCapped,
+          foodType: item.foodType,
+          quantity: item.quantity,
+          evidence: localEvidence,
+          evidenceUrls: item.evidenceUrls,
+          notes: item.notes,
+          catId: item.catId,
+          potentialPoints: item.potentialPoints,
+          creditedPoints: item.creditedPoints,
+          reason: item.reason,
+          appealStatus: item.appealStatus,
+          appealReason: item.appealReason,
+        );
+      }).toList();
       _history
         ..clear()
-        ..addAll(items);
-    } catch (_) {
-      // Abaikan jika pengguna belum login saat melihat daftar spot publik
+        ..addAll(merged);
+    } catch (e) {
+      final statusCode = e is DioException
+          ? (e.error is ApiException
+                ? (e.error as ApiException).statusCode
+                : e.response?.statusCode)
+          : (e is ApiException ? e.statusCode : null);
+      if (!(silentAuthError && statusCode == 401)) {
+        _historyErrorMessage = _extractErrorMessage(e);
+      }
     } finally {
       _isLoadingHistory = false;
       notifyListeners();

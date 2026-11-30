@@ -4,28 +4,51 @@ import 'package:provider/provider.dart';
 
 import '../../../core/theme/meow_style.dart';
 import '../../../core/utils/date_labels.dart';
+import '../../../core/widgets/loading_indicator.dart';
 import '../../../core/widgets/meow_widgets.dart';
 import '../data/feeding_session.dart';
 import '../logic/feeding_spot_provider.dart';
 import 'feeding_widgets.dart';
 
-class FeedingSubmissionPage extends StatelessWidget {
+class FeedingSubmissionPage extends StatefulWidget {
   const FeedingSubmissionPage({super.key, required this.submissionId});
   final String submissionId;
+
+  @override
+  State<FeedingSubmissionPage> createState() => _FeedingSubmissionPageState();
+}
+
+class _FeedingSubmissionPageState extends State<FeedingSubmissionPage> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final provider = context.read<FeedingSpotProvider>();
+      if (!provider.isDemo &&
+          provider.submissionById(widget.submissionId) == null) {
+        provider.fetchMyActivities();
+      }
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<FeedingSpotProvider>();
-    final item = provider.submissionById(submissionId);
+    final item = provider.submissionById(widget.submissionId);
     if (item == null) {
       return MeowPage(
         title: 'Status Pengajuan',
         child: Padding(
           padding: const EdgeInsets.all(20),
-          child: FeedingMessage(
-            'Pengajuan tidak ditemukan. Pengajuan pratinjau hanya tersedia selama aplikasi ini dibuka.',
-            action: 'Lihat aktivitas',
-            onAction: () => context.go('/activity'),
-          ),
+          child: provider.isLoadingHistory
+              ? const Center(child: LoadingIndicator())
+              : FeedingMessage(
+                  provider.historyErrorMessage ??
+                      'Pengajuan tidak ditemukan. Silakan muat ulang riwayat aktivitasmu.',
+                  action: 'Lihat aktivitas',
+                  onAction: () => context.go('/activity'),
+                ),
         ),
       );
     }
