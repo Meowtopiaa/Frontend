@@ -37,7 +37,7 @@ class ActivityEntry {
     final featureName = json['feature']?.toString() ?? '';
     final feature = AppFeature.values.firstWhere(
       (e) => e.name == featureName,
-      orElse: () => AppFeature.social,
+      orElse: () => AppFeature.identification,
     );
     return ActivityEntry(
       id: json['id'].toString(),

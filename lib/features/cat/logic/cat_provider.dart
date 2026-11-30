@@ -31,7 +31,7 @@ class CatProvider extends ChangeNotifier {
               (c) => CatModel(
                 id: c.id,
                 name: c.name,
-                qrCodeToken: c.uniqueCode,
+                uniqueCode: c.uniqueCode,
                 gender: c.gender,
                 breed: c.furPattern,
                 primaryColor: c.furColor,
@@ -70,7 +70,7 @@ class CatProvider extends ChangeNotifier {
         _selectedCat = CatModel(
           id: matched.id,
           name: matched.name,
-          qrCodeToken: matched.uniqueCode,
+          uniqueCode: matched.uniqueCode,
           gender: matched.gender,
           breed: matched.furPattern,
           primaryColor: matched.furColor,

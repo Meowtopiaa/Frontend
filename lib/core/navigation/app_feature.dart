@@ -3,6 +3,12 @@ import 'package:flutter/material.dart';
 import '../theme/meow_style.dart';
 
 enum AppFeature {
+  identification(
+    'Kenali Kucing',
+    '/identify',
+    Icons.pets_rounded,
+    MeowStyle.teal,
+  ),
   social(
     'Komunitas',
     '/social',
@@ -36,7 +42,9 @@ enum AppFeature {
   String get coverAsset =>
       'assets/images/figma/${switch (this) {
         AppFeature.feeding => 'feeding-proof-summary.png',
-        AppFeature.social || AppFeature.adoption => 'ginger-cat-hero.png',
+        AppFeature.identification ||
+        AppFeature.social ||
+        AppFeature.adoption => 'ginger-cat-hero.png',
         AppFeature.hunter => 'feeding-shelter.png',
         AppFeature.incident => 'spot-scan-background.png',
       }}';

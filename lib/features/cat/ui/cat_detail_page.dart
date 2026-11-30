@@ -132,17 +132,19 @@ class _CatDetailPageState extends State<CatDetailPage> {
                 height: 1.5,
               ),
             ),
-            const SizedBox(height: 24),
-            Card(
-              child: ListTile(
-                leading: const Icon(
-                  Icons.qr_code,
-                  color: AppConstants.primaryColor,
+            if (cat.uniqueCode != null && cat.uniqueCode!.trim().isNotEmpty) ...[
+              const SizedBox(height: 24),
+              Card(
+                child: ListTile(
+                  leading: const Icon(
+                    Icons.tag_rounded,
+                    color: AppConstants.primaryColor,
+                  ),
+                  title: const Text('Kode Kucing'),
+                  subtitle: Text(cat.uniqueCode!),
                 ),
-                title: const Text('Kode / Token Kalung'),
-                subtitle: Text(cat.qrCodeToken),
               ),
-            ),
+            ],
           ],
         ),
       ),

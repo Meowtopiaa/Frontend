@@ -1,6 +1,7 @@
 class CatModel {
   final String id;
   final String name;
+  final String? uniqueCode;
   final String qrCodeToken;
   final String gender;
   final String breed;
@@ -18,7 +19,8 @@ class CatModel {
   CatModel({
     required this.id,
     required this.name,
-    required this.qrCodeToken,
+    this.uniqueCode,
+    this.qrCodeToken = '',
     required this.gender,
     required this.breed,
     this.primaryColor,
@@ -37,8 +39,8 @@ class CatModel {
     return CatModel(
       id: json['id']?.toString() ?? '',
       name: json['name']?.toString() ?? 'Tanpa Nama',
-      qrCodeToken:
-          json['qr_code_token']?.toString() ?? json['unique_code']?.toString() ?? '',
+      uniqueCode: json['unique_code']?.toString(),
+      qrCodeToken: json['qr_code_token']?.toString() ?? '',
       gender: json['gender']?.toString() ?? 'UNKNOWN',
       breed: json['breed']?.toString() ?? json['color_pattern']?.toString() ?? 'Domestik',
       primaryColor: json['primary_color']?.toString() ?? json['fur_color']?.toString(),

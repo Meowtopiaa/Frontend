@@ -76,12 +76,12 @@ class MockAdoptionCatalogRepository implements AdoptionCatalogRepository {
   MockAdoptionCatalogRepository(this._source);
 
   /// Kelompok umur data tiruan (CatModel milik modul cat belum punya kolom umur).
-  static const Map<int, String> _ageById = {
-    101: 'ADULT',
-    102: 'ADULT',
-    103: 'KITTEN',
-    104: 'SENIOR',
-    105: 'KITTEN',
+  static const Map<String, String> _ageById = {
+    '101': 'ADULT',
+    '102': 'ADULT',
+    '103': 'KITTEN',
+    '104': 'SENIOR',
+    '105': 'KITTEN',
   };
 
   @override
@@ -96,7 +96,7 @@ class MockAdoptionCatalogRepository implements AdoptionCatalogRepository {
         .where((s) => s.trim().isNotEmpty)
         .join(', ');
     return AdoptionCatalogCat(
-      id: cat.id.toString(),
+      id: cat.id,
       name: cat.name,
       gender: switch (cat.gender.toLowerCase()) {
         'male' => 'MALE',
