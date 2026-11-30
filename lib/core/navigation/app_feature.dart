@@ -9,6 +9,12 @@ enum AppFeature {
     Icons.pets_rounded,
     MeowStyle.teal,
   ),
+  social(
+    'Komunitas',
+    '/social',
+    Icons.forum_rounded,
+    MeowStyle.teal,
+  ),
   feeding('Spot Makan', '/feeding', Icons.rice_bowl_rounded, MeowStyle.orange),
   hunter(
     'Meowtopia Game',
@@ -36,7 +42,9 @@ enum AppFeature {
   String get coverAsset =>
       'assets/images/figma/${switch (this) {
         AppFeature.feeding => 'feeding-proof-summary.png',
-        AppFeature.identification || AppFeature.adoption => 'ginger-cat-hero.png',
+        AppFeature.identification ||
+        AppFeature.social ||
+        AppFeature.adoption => 'ginger-cat-hero.png',
         AppFeature.hunter => 'feeding-shelter.png',
         AppFeature.incident => 'spot-scan-background.png',
       }}';

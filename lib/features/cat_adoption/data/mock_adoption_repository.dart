@@ -34,7 +34,7 @@ class MockAdoptionRepository implements AdoptionRepository {
     // 1. Kucing Siap Adopsi (ADP-05) - nama fiktif kampus
     _readyCats.addAll([
       CatModel(
-        id: 101,
+        id: '101',
         name: 'Miko Selasar',
         qrCodeToken: 'MTP1.C.MIKO101',
         gender: 'male',
@@ -49,7 +49,7 @@ class MockAdoptionRepository implements AdoptionRepository {
         lastSeenLocationName: 'Selasar Gedung Utama',
       ),
       CatModel(
-        id: 102,
+        id: '102',
         name: 'Luna Taman Asrama',
         qrCodeToken: 'MTP1.C.LUNA102',
         gender: 'female',
@@ -64,7 +64,7 @@ class MockAdoptionRepository implements AdoptionRepository {
         lastSeenLocationName: 'Taman Asrama Barat',
       ),
       CatModel(
-        id: 103,
+        id: '103',
         name: 'Boni Kantin Barat',
         qrCodeToken: 'MTP1.C.BONI103',
         gender: 'male',
@@ -79,7 +79,7 @@ class MockAdoptionRepository implements AdoptionRepository {
         lastSeenLocationName: 'Area Kantin Barat Kampus',
       ),
       CatModel(
-        id: 104,
+        id: '104',
         name: 'Kiko Perpus',
         qrCodeToken: 'MTP1.C.KIKO104',
         gender: 'female',
@@ -262,7 +262,7 @@ class MockAdoptionRepository implements AdoptionRepository {
     // Adopter ID USR-MAHASISWA-002 (adopter rekan mahasiswa lain) agar Helmi (USR-001)
     // dapat menguji pengajuan kelayakan & pengambilan kucing sendiri tanpa terblokir ALREADY_ADOPTING di awal.
     final activeCat = CatModel(
-      id: 105,
+      id: '105',
       name: 'Oyen Asrama Putra',
       qrCodeToken: 'MTP1.C.OYEN105',
       gender: 'male',
@@ -351,7 +351,7 @@ class MockAdoptionRepository implements AdoptionRepository {
     _checkNetwork();
     await Future.delayed(const Duration(milliseconds: 100));
     try {
-      return _readyCats.firstWhere((c) => c.id == catId);
+      return _readyCats.firstWhere((c) => c.id == catId.toString());
     } catch (_) {
       for (final a in _activeAdoptions) {
         if (a.catId == catId) return a.cat;
@@ -404,7 +404,7 @@ class MockAdoptionRepository implements AdoptionRepository {
     CatModel? matchedCat;
     if (catId != null) {
       try {
-        matchedCat = _readyCats.firstWhere((c) => c.id == catId);
+        matchedCat = _readyCats.firstWhere((c) => c.id == catId.toString());
       } catch (_) {}
     }
 
@@ -511,7 +511,7 @@ class MockAdoptionRepository implements AdoptionRepository {
     CatModel? matchedCat;
     if (catId != null) {
       try {
-        matchedCat = _readyCats.firstWhere((c) => c.id == catId);
+        matchedCat = _readyCats.firstWhere((c) => c.id == catId.toString());
       } catch (_) {}
     }
 
@@ -651,7 +651,7 @@ class MockAdoptionRepository implements AdoptionRepository {
     // Validasi token QR kucing (ADP-06)
     CatModel? cat;
     try {
-      cat = _readyCats.firstWhere((c) => c.id == catId);
+      cat = _readyCats.firstWhere((c) => c.id == catId.toString());
     } catch (_) {
       throw Exception('Data kucing tidak ditemukan.');
     }
@@ -701,7 +701,7 @@ class MockAdoptionRepository implements AdoptionRepository {
     }
 
     // Hapus kucing dari katalog READY
-    _readyCats.removeWhere((c) => c.id == catId);
+    _readyCats.removeWhere((c) => c.id == catId.toString());
 
     // Buat adopsi aktif
     final newAdoptionId = 500 + _activeAdoptions.length + 1;

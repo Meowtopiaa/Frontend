@@ -34,6 +34,13 @@ class _FeatureCarouselState extends State<FeatureCarousel>
       image: 'assets/images/figma/ginger-cat-hero.png',
     ),
     (
+      feature: AppFeature.social,
+      eyebrow: 'KOMUNITAS & KATALOG',
+      title: 'Kenali sifatnya.\nBagikan momennya.',
+      action: 'Buka komunitas',
+      image: 'assets/images/figma/ginger-cat-hero.png',
+    ),
+    (
       feature: AppFeature.hunter,
       eyebrow: 'MEOWTOPIA GAME',
       title: 'Jelajahi kampus.\nTemukan ceritanya.',

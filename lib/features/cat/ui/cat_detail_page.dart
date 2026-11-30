@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/constants/app_constants.dart';
 import '../../../core/widgets/error_view.dart';
 import '../../../core/widgets/loading_indicator.dart';
+import '../../../core/widgets/meow_widgets.dart';
 import '../logic/cat_provider.dart';
 
 class CatDetailPage extends StatefulWidget {
-  final int catId;
+  final String catId;
 
   const CatDetailPage({super.key, required this.catId});
 
@@ -51,10 +53,15 @@ class _CatDetailPageState extends State<CatDetailPage> {
       );
     }
 
-    return Scaffold(
-      appBar: AppBar(title: Text(cat.name)),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16.0),
+    return MeowPage(
+      title: cat.name,
+      bottom: MeowButton(
+        label: 'Lihat Ulasan & AI Overview',
+        icon: Icons.auto_awesome_rounded,
+        onPressed: () => context.push('/social/catalog/${cat.id}'),
+      ),
+      child: SingleChildScrollView(
+        padding: MeowPage.scrollPadding(context, top: 8, bottom: 24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -90,10 +97,19 @@ class _CatDetailPageState extends State<CatDetailPage> {
             const SizedBox(height: 8),
             Wrap(
               spacing: 8,
+              runSpacing: 8,
               children: [
-                Chip(label: Text(cat.breed)),
+                if (cat.primaryColor != null)
+                  Chip(label: Text('Warna: ${cat.primaryColor}')),
+                Chip(label: Text('Pola: ${cat.pattern ?? cat.breed}')),
                 Chip(
-                  label: Text(cat.gender == 'male' ? 'Jantan ♂' : 'Betina ♀'),
+                  label: Text(
+                    cat.gender.toUpperCase() == 'MALE'
+                        ? 'Jantan ♂'
+                        : cat.gender.toUpperCase() == 'FEMALE'
+                            ? 'Betina ♀'
+                            : 'Belum Diketahui',
+                  ),
                 ),
                 Chip(label: Text('Kondisi: ${cat.healthStatus}')),
                 if (cat.sterilizationStatus)
@@ -116,17 +132,19 @@ class _CatDetailPageState extends State<CatDetailPage> {
                 height: 1.5,
               ),
             ),
-            const SizedBox(height: 24),
-            Card(
-              child: ListTile(
-                leading: const Icon(
-                  Icons.qr_code,
-                  color: AppConstants.primaryColor,
+            if (cat.uniqueCode != null && cat.uniqueCode!.trim().isNotEmpty) ...[
+              const SizedBox(height: 24),
+              Card(
+                child: ListTile(
+                  leading: const Icon(
+                    Icons.tag_rounded,
+                    color: AppConstants.primaryColor,
+                  ),
+                  title: const Text('Kode Kucing'),
+                  subtitle: Text(cat.uniqueCode!),
                 ),
-                title: const Text('Token QR Kalung'),
-                subtitle: Text(cat.qrCodeToken),
               ),
-            ),
+            ],
           ],
         ),
       ),

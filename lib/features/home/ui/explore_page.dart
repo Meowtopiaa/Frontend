@@ -36,17 +36,17 @@ class ExplorePage extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const FeatureArtwork(
-                feature: AppFeature.identification,
+                feature: AppFeature.social,
                 size: 64,
               ),
               const SizedBox(height: 20),
               const Text(
-                'Kenalan dulu, yuk.',
+                'Cerita kucing kampus hari ini.',
                 style: TextStyle(fontSize: 23, fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 10),
               const Text(
-                'Pindai QR di kalung untuk mengenali kucing kampus. Kalung tidak terbaca? Coba identifikasi melalui foto atau ciri fisik.',
+                'Lihat momen terbaru di Timeline, jelajahi Katalog Official kucing kampus, dan baca ringkasan AI Overview dari ulasan mahasiswa.',
                 style: TextStyle(
                   fontSize: 13,
                   color: MeowStyle.brown,
@@ -55,9 +55,17 @@ class ExplorePage extends StatelessWidget {
               ),
               const SizedBox(height: 20),
               MeowButton(
-                label: 'Pindai kucing',
-                icon: Icons.qr_code_scanner_rounded,
-                onPressed: () => context.go('/identify'),
+                label: 'Buka Komunitas',
+                icon: Icons.forum_rounded,
+                onPressed: () => context.go('/social'),
+              ),
+              const SizedBox(height: 8),
+              Center(
+                child: TextButton.icon(
+                  onPressed: () => context.go('/identify'),
+                  icon: const Icon(Icons.qr_code_scanner_rounded, size: 18),
+                  label: const Text('Atau pindai QR kalung'),
+                ),
               ),
             ],
           ),

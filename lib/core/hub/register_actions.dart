@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-
+import '../../features/cat_social/register_social_actions.dart';
 import '../../features/feeding_spot/feeding_spot_actions.dart';
 import 'cat_action_registry.dart';
 
@@ -43,5 +43,8 @@ void registerDefaultCatActions() {
 
   // 4. Feeding Spot Action (Adopt Feeding Spot)
   registerFeedingSpotActions();
+
+    // 5. Social & AI Overview Action (Rekans-Caps)
+  registerSocialCatActions();
 }
 
