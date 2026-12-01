@@ -1,4 +1,4 @@
-package id.meowtopia.meowtopia
+package com.virtualfri.meowtopia
 
 import android.content.Intent
 import androidx.core.content.FileProvider
