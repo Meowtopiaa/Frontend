@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kebijakan Privasi — Meowtopia</title>
+  <style>
+    :root {
+      --bg: #faf8ff;
+      --card: #ffffff;
+      --text: #131b2e;
+      --muted: #525d75;
+      --accent: #f97316;
+      --border: #e5e7eb;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.7;
+    }
+    .container {
+      max-width: 820px;
+      margin: 0 auto;
+      padding: 32px 20px 64px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 36px 32px;
+      box-shadow: 0 4px 20px rgba(19, 27, 46, 0.04);
+    }
+    .badge {
+      display: inline-block;
+      background: #ffece2;
+      color: #c2410c;
+      font-weight: 600;
+      font-size: 0.85rem;
+      padding: 4px 12px;
+      border-radius: 999px;
+      margin-bottom: 12px;
+    }
+    h1 {
+      margin: 0 0 8px;
+      font-size: 1.9rem;
+      line-height: 1.25;
+    }
+    .meta {
+      color: var(--muted);
+      font-size: 0.92rem;
+      margin-bottom: 24px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid var(--border);
+    }
+    h2 {
+      margin-top: 28px;
+      margin-bottom: 10px;
+      font-size: 1.2rem;
+      color: var(--text);
+    }
+    p, li {
+      color: #243047;
+      font-size: 0.98rem;
+    }
+    ul {
+      padding-left: 20px;
+      margin: 8px 0 14px;
+    }
+    li { margin-bottom: 6px; }
+    .highlight {
+      background: #fff7ed;
+      border-left: 4px solid var(--accent);
+      padding: 14px 16px;
+      border-radius: 8px;
+      margin: 16px 0;
+    }
+    code {
+      background: #f3f4f6;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 0.9em;
+    }
+    footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.88rem;
+      margin-top: 24px;
+    }
+    @media (max-width: 600px) {
+      .card { padding: 24px 18px; }
+      h1 { font-size: 1.5rem; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <main class="card">
+      <span class="badge">Meowtopia — Super App Ekosistem Kucing Kampus</span>
+      <h1>Kebijakan Privasi (Privacy Policy)</h1>
+      <div class="meta">
+        <strong>Nama Aplikasi:</strong> Meowtopia (<code>com.virtualfri.meowtopia</code>)<br />
+        <strong>Pengembang:</strong> Tim Capstone Design Project Meowtopia — Fakultas Rekayasa Industri, Universitas Telkom<br />
+        <strong>Terakhir Diperbarui:</strong> 1 Desember 2026
+      </div>
+
+      <p>
+        Kebijakan Privasi ini menjelaskan bagaimana aplikasi <strong>Meowtopia</strong> mengumpulkan, menggunakan,
+        menyimpan, melindungi, dan menghapus data pribadi pengguna saat Anda menggunakan layanan kami pada aplikasi
+        Android maupun web. Kebijakan ini disusun dengan mengacu pada ketentuan <strong>Google Play User Data Policy</strong>
+        serta <strong>Undang-Undang Nomor 27 Tahun 2022 tentang Pelindungan Data Pribadi (UU PDP)</strong> Republik Indonesia.
+      </p>
+
+      <h2>1. Data yang Kami Kumpulkan</h2>
+      <p>Bergantung pada fitur yang Anda gunakan, Meowtopia dapat memproses kategori data berikut:</p>
+      <ul>
+        <li>
+          <strong>Informasi Akun &amp; Identitas:</strong> Nama tampilan, alamat email (email kampus atau akun Google),
+          identitas autentikasi Google Sign-In, serta peran pengguna di dalam ekosistem kampus.
+        </li>
+        <li>
+          <strong>Foto &amp; Akses Kamera (<code>CAMERA</code>):</strong> Kamera digunakan untuk memindai kode QR resmi pada
+          titik pakan (<em>feeding spot</em>) maupun kalung kucing kampus, serta mengambil foto bukti kegiatan pemberian
+          makan, identifikasi kucing, atau pelaporan insiden kucing sakit/terluka.
+        </li>
+        <li>
+          <strong>Informasi Lokasi (<code>ACCESS_FINE_LOCATION</code> / <code>ACCESS_COARSE_LOCATION</code>):</strong>
+          Digunakan secara lokal di perangkat Anda untuk menampilkan posisi pada peta area Universitas Telkom dan
+          mengurutkan titik pakan terdekat.
+        </li>
+        <li>
+          <strong>Data Aktivitas dalam Aplikasi:</strong> Riwayat pelaporan pemberian makan, status verifikasi, pengajuan
+          banding, catatan poin kontribusi, interaksi katalog kucing, pengajuan adopsi, serta laporan insiden yang Anda
+          kirimkan secara sukarela.
+        </li>
+      </ul>
+
+      <div class="highlight">
+        <strong>Komitmen Privasi Lokasi:</strong> Pada fitur <em>Adopt Feeding Spot</em>, koordinat GPS pengguna hanya
+        diproses secara lokal di perangkat untuk membantu navigasi dan pengurutan titik terdekat, dan
+        <strong>tidak dikirim maupun disimpan ke server kami</strong> sebagai syarat verifikasi pemberian makan.
+      </div>
+
+      <h2>2. Tujuan Penggunaan Data</h2>
+      <p>Data yang dikumpulkan hanya digunakan untuk:</p>
+      <ul>
+        <li>Memverifikasi akun pengguna (melalui kode OTP email atau Google Sign-In) dan menerapkan hak akses berbasis peran.</li>
+        <li>Menjalankan fitur utama Meowtopia: peta status harian titik pakan, verifikasi bukti pemberian makan, pengelolaan katalog kucing kampus, adopsi, <em>Cat Hunter</em>, dan pelaporan insiden.</li>
+        <li>Mencegah penyalahgunaan sistem, duplikasi laporan, serta menjaga keadilan sistem poin melalui pemeriksaan integritas foto bukti dan peninjauan oleh petugas berwenang.</li>
+        <li>Meningkatkan keandalan layanan, keamanan sistem, dan pemecahan kendala teknis.</li>
+      </ul>
+
+      <h2>3. Berbagi Data dengan Pihak Ketiga</h2>
+      <p>
+        Kami <strong>tidak menjual, menyewakan, atau memperdagangkan</strong> data pribadi Anda kepada pihak ketiga mana pun
+        untuk tujuan periklanan. Kami hanya menggunakan layanan pihak ketiga tepercaya yang diperlukan agar aplikasi berfungsi:
+      </p>
+      <ul>
+        <li><strong>Google Sign-In (Google LLC):</strong> untuk proses autentikasi akun secara aman apabila Anda memilih masuk menggunakan akun Google.</li>
+        <li><strong>OpenStreetMap:</strong> untuk memuat ubin peta (<em>map tiles</em>) area kampus.</li>
+        <li><strong>Layanan Pengiriman Email (SMTP):</strong> khusus untuk mengirimkan kode verifikasi sekali pakai (OTP) ke alamat email Anda.</li>
+      </ul>
+
+      <h2>4. Penyimpanan, Keamanan, dan Retensi Data</h2>
+      <ul>
+        <li>Seluruh pertukaran data antara aplikasi dan server dilindungi menggunakan koneksi terenkripsi (HTTPS/TLS).</li>
+        <li>Foto bukti pemberian makan disimpan secara privat di server dan hanya dapat diakses oleh petugas peninjau berwenang melalui tautan sementara bertanda tangan (<em>signed URL</em> berdurasi 10 menit).</li>
+        <li>Data kontak sensitif pelapor (seperti email dan nomor telepon) disembunyikan dari tampilan antrean peninjauan bukti.</li>
+        <li>
+          <strong>Masa Simpan (Retensi) Foto Bukti:</strong> Foto bukti pemberian makan dihapus secara otomatis setelah
+          <strong>180 hari</strong> untuk laporan yang disetujui dan <strong>30 hari</strong> untuk laporan yang ditolak.
+        </li>
+      </ul>
+
+      <h2>5. Hak Pengguna dan Permintaan Penghapusan Akun/Data</h2>
+      <p>Sesuai UU PDP dan kebijakan Google Play, Anda berhak untuk:</p>
+      <ul>
+        <li>Mengakses dan memperbarui informasi profil akun Anda.</li>
+        <li>Mencabut izin akses kamera atau lokasi kapan saja melalui pengaturan perangkat Android Anda.</li>
+        <li>
+          <strong>Menghapus Akun dan Data Pribadi:</strong> Anda dapat mengajukan permintaan penghapusan akun beserta data
+          pribadi terkait dengan mengirimkan email ke <a href="mailto:vikifirmansyah86@gmail.com">vikifirmansyah86@gmail.com</a>
+          menggunakan subjek <code>Permintaan Hapus Akun Meowtopia</code> disertai alamat email yang terdaftar di aplikasi.
+          Permintaan diproses maksimal dalam <strong>7 hari kerja</strong>. Data yang dihapus secara permanen meliputi
+          profil akun (nama, email, nomor identitas/telepon), token autentikasi, dan foto bukti yang masih aktif;
+          sementara data agregat non-pribadi (seperti statistik jumlah layanan titik pakan harian tanpa identitas pribadi)
+          dapat tetap disimpan demi konsistensi pencatatan operasional kampus, dan foto bukti yang sebelumnya sudah melewati
+          masa retensi otomatis (180 hari untuk laporan disetujui / 30 hari untuk laporan ditolak) telah terhapus otomatis.
+        </li>
+      </ul>
+
+      <h2>6. Privasi Anak</h2>
+      <p>
+        Meowtopia ditujukan bagi sivitas akademika dan komunitas pecinta kucing kampus, serta tidak secara khusus
+        menargetkan anak-anak di bawah usia 13 tahun. Jika kami mengetahui adanya pengumpulan data pribadi anak di bawah
+        13 tahun tanpa persetujuan orang tua/wali, kami akan segera menghapus data tersebut.
+      </p>
+
+      <h2>7. Perubahan Kebijakan Privasi</h2>
+      <p>
+        Kami dapat memperbarui Kebijakan Privasi ini sewaktu-waktu seiring perkembangan fitur aplikasi atau ketentuan hukum
+        yang berlaku. Setiap perubahan akan ditampilkan pada halaman ini dengan tanggal pembaruan terbaru di bagian atas.
+      </p>
+
+      <h2>8. Hubungi Kami</h2>
+      <p>
+        Apabila Anda memiliki pertanyaan terkait Kebijakan Privasi ini atau ingin mengajukan permintaan terkait data pribadi
+        Anda, silakan hubungi tim pengembang Meowtopia melalui:
+      </p>
+      <ul>
+        <li><strong>Email:</strong> <a href="mailto:vikifirmansyah86@gmail.com">vikifirmansyah86@gmail.com</a></li>
+        <li><strong>Institusi:</strong> Fakultas Rekayasa Industri, Universitas Telkom, Bandung, Indonesia</li>
+        <li><strong>Situs Web:</strong> <a href="https://meowtopia.virtualfri.id">https://meowtopia.virtualfri.id</a></li>
+      </ul>
+    </main>
+
+    <footer>
+      &copy; 2026 Meowtopia — Fakultas Rekayasa Industri, Universitas Telkom.
+    </footer>
+  </div>
+</body>
+</html>
