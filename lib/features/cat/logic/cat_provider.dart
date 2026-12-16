@@ -1,6 +1,8 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/network/api_exception.dart';
 import '../../cat_social/data/demo_social_repository.dart';
 import '../data/cat_model.dart';
 import '../data/cat_service.dart';
@@ -17,6 +19,12 @@ class CatProvider extends ChangeNotifier {
   CatModel? get selectedCat => _selectedCat;
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
+
+  void setSelectedCat(CatModel cat) {
+    _selectedCat = cat;
+    _errorMessage = null;
+    notifyListeners();
+  }
 
   Future<void> fetchCats() async {
     _isLoading = true;
@@ -50,15 +58,20 @@ class CatProvider extends ChangeNotifier {
       notifyListeners();
     } catch (e) {
       _isLoading = false;
-      _errorMessage = e.toString();
+      _errorMessage = _extractError(e);
       notifyListeners();
     }
   }
 
-  Future<void> fetchCatDetail(String id) async {
-    _isLoading = true;
-    _errorMessage = null;
-    notifyListeners();
+  Future<void> fetchCatDetail(String id, {bool forceRefresh = false}) async {
+    final hasCached =
+        _selectedCat != null &&
+        (_selectedCat!.id == id || _selectedCat!.uniqueCode == id);
+    if (!hasCached || forceRefresh) {
+      _isLoading = !hasCached;
+      _errorMessage = null;
+      notifyListeners();
+    }
 
     try {
       if (AppConstants.demoMode) {
@@ -88,8 +101,30 @@ class CatProvider extends ChangeNotifier {
       notifyListeners();
     } catch (e) {
       _isLoading = false;
-      _errorMessage = e.toString();
+      if (!hasCached) {
+        _errorMessage = _extractError(e);
+      }
       notifyListeners();
     }
+  }
+
+  String _extractError(Object error) {
+    if (error is ApiException) return error.message;
+    if (error is DioException) {
+      if (error.error is ApiException) {
+        return (error.error as ApiException).message;
+      }
+      if (error.response?.statusCode == 401) {
+        return 'Silakan masuk ke akun terlebih dahulu untuk melihat profil kucing.';
+      }
+      if (error.response?.statusCode == 404) {
+        return 'Profil kucing tidak ditemukan di database kampus.';
+      }
+      if (error.type == DioExceptionType.connectionError ||
+          error.type == DioExceptionType.connectionTimeout) {
+        return 'Tidak dapat terhubung ke server. Periksa koneksi jaringan Anda.';
+      }
+    }
+    return error.toString().replaceFirst('Exception: ', '');
   }
 }

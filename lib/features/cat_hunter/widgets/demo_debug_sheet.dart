@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/constants/app_constants.dart';
 import '../constants/app_colors.dart';
 import '../constants/app_dimensions.dart';
 import '../logic/cat_hunter_provider.dart';
@@ -13,6 +14,9 @@ Future<void> showDemoDebugSheet(
   BuildContext context, {
   String? initialCatId,
 }) {
+  if (!AppConstants.demoMode) {
+    return Future<void>.value();
+  }
   return showModalBottomSheet<void>(
     context: context,
     backgroundColor: AppColors.cardBg(context),
