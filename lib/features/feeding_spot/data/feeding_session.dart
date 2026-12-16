@@ -1,5 +1,3 @@
-import 'dart:typed_data';
-
 import 'package:flutter/foundation.dart';
 
 import '../../../core/constants/app_constants.dart';
@@ -177,7 +175,7 @@ class FeedingSubmission {
       evidenceUrls: remoteUrls,
       notes: (json['notes'] ?? '').toString(),
       catId: json['cat_id']?.toString(),
-      potentialPoints: potential ?? (points > 0 ? points : 10),
+      potentialPoints: potential ?? (points > 0 ? points : null),
       creditedPoints: points,
       reason: json['rejection_reason']?.toString(),
       appealStatus: (json['appeal_status'] ?? 'NONE').toString(),

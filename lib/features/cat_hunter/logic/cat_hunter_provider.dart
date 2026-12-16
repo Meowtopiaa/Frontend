@@ -1,5 +1,7 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 
+import '../../../core/constants/app_constants.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/scanner/qr_parser.dart';
 import '../../../core/storage/token_storage.dart';
@@ -11,6 +13,7 @@ import '../data/cat_hunter_service.dart';
 import '../map_territory/models/territory_model.dart';
 
 class CatHunterProvider extends ChangeNotifier {
+  final bool isDemo;
   final CatHunterService _service;
   final TokenStorage _tokenStorage;
   final MockCatRepository _mockRepo;
@@ -22,18 +25,22 @@ class CatHunterProvider extends ChangeNotifier {
   bool _hasInitialized = false;
   bool _isLoading = false;
   bool _isSubmitting = false;
-  bool _isOfflineFallback = true;
+  bool _isOfflineFallback;
   String? _errorMessage;
   String? _selectedAvatarCatId;
 
   CatHunterProvider({
+    this.isDemo = AppConstants.demoMode,
     CatHunterService? service,
     TokenStorage? tokenStorage,
     MockCatRepository? mockRepo,
   })  : _service = service ?? CatHunterService(),
         _tokenStorage = tokenStorage ?? TokenStorage(),
-        _mockRepo = mockRepo ?? MockCatRepository() {
-    _seedFromMock();
+        _mockRepo = mockRepo ?? MockCatRepository(),
+        _isOfflineFallback = isDemo {
+    if (isDemo) {
+      _seedFromMock();
+    }
   }
 
   void _seedFromMock() {
@@ -165,14 +172,35 @@ class CatHunterProvider extends ChangeNotifier {
   bool _isNetworkOrAuthFailure(Object error) {
     if (error is ApiException) {
       final status = error.statusCode;
-      // Error 401 (belum login/token kadaluarsa), null (timeout/offline), atau 5xx
-      // ditangani dengan Graceful Fallback ke MockCatRepository.
       return status == null || status == 401 || status >= 500;
     }
     return true;
   }
 
+  String _extractErrorMessage(Object error) {
+    if (error is ApiException) {
+      if (error.statusCode == 401) {
+        return 'Silakan login terlebih dahulu untuk memainkan Cat Hunter.';
+      }
+      return error.message;
+    }
+    if (error is DioException) {
+      if (error.error is ApiException) {
+        return _extractErrorMessage(error.error as ApiException);
+      }
+      if (error.response?.statusCode == 401) {
+        return 'Silakan login terlebih dahulu untuk memainkan Cat Hunter.';
+      }
+      if (error.type == DioExceptionType.connectionError ||
+          error.type == DioExceptionType.connectionTimeout) {
+        return 'Tidak dapat terhubung ke server backend. Periksa koneksi Anda.';
+      }
+    }
+    return error.toString().replaceFirst('Exception: ', '');
+  }
+
   void _activateFallback({String? note}) {
+    if (!isDemo) return;
     if (!_isOfflineFallback) {
       _isOfflineFallback = true;
     }
@@ -237,11 +265,16 @@ class CatHunterProvider extends ChangeNotifier {
     try {
       final hasToken = await _tokenStorage.hasToken();
       if (!hasToken) {
-        _isOfflineFallback = true;
-        if (!_hasInitialized) {
-          _seedFromMock();
+        if (isDemo) {
+          _isOfflineFallback = true;
+          if (!_hasInitialized) {
+            _seedFromMock();
+          }
+          _hasInitialized = true;
+        } else {
+          _errorMessage =
+              'Silakan login terlebih dahulu untuk melihat data Cat Hunter.';
         }
-        _hasInitialized = true;
         _isLoading = false;
         notifyListeners();
         return;
@@ -268,11 +301,11 @@ class CatHunterProvider extends ChangeNotifier {
       _isOfflineFallback = false;
       _hasInitialized = true;
     } catch (e) {
-      if (_isNetworkOrAuthFailure(e)) {
+      if (isDemo && _isNetworkOrAuthFailure(e)) {
         _activateFallback();
         _hasInitialized = true;
       } else {
-        _errorMessage = e.toString();
+        _errorMessage = _extractErrorMessage(e);
       }
     } finally {
       _isLoading = false;
@@ -283,7 +316,12 @@ class CatHunterProvider extends ChangeNotifier {
   Future<void> refreshCatalog() async {
     try {
       if (!await _tokenStorage.hasToken()) {
-        _activateFallback();
+        if (isDemo) {
+          _activateFallback();
+        } else {
+          _errorMessage =
+              'Silakan login terlebih dahulu untuk memuat katalog Cat Hunter.';
+        }
         notifyListeners();
         return;
       }
@@ -295,10 +333,10 @@ class CatHunterProvider extends ChangeNotifier {
       _errorMessage = null;
       _syncZoneUnvisitedFlags();
     } catch (e) {
-      if (_isNetworkOrAuthFailure(e)) {
+      if (isDemo && _isNetworkOrAuthFailure(e)) {
         _activateFallback();
       } else {
-        _errorMessage = e.toString();
+        _errorMessage = _extractErrorMessage(e);
       }
     }
     notifyListeners();
@@ -307,7 +345,12 @@ class CatHunterProvider extends ChangeNotifier {
   Future<void> refreshZones() async {
     try {
       if (!await _tokenStorage.hasToken()) {
-        _activateFallback();
+        if (isDemo) {
+          _activateFallback();
+        } else {
+          _errorMessage =
+              'Silakan login terlebih dahulu untuk memuat zona Cat Hunter.';
+        }
         notifyListeners();
         return;
       }
@@ -318,10 +361,10 @@ class CatHunterProvider extends ChangeNotifier {
       _isOfflineFallback = false;
       _errorMessage = null;
     } catch (e) {
-      if (_isNetworkOrAuthFailure(e)) {
+      if (isDemo && _isNetworkOrAuthFailure(e)) {
         _activateFallback();
       } else {
-        _errorMessage = e.toString();
+        _errorMessage = _extractErrorMessage(e);
       }
     }
     notifyListeners();
@@ -330,7 +373,12 @@ class CatHunterProvider extends ChangeNotifier {
   Future<void> refreshProfile() async {
     try {
       if (!await _tokenStorage.hasToken()) {
-        _activateFallback();
+        if (isDemo) {
+          _activateFallback();
+        } else {
+          _errorMessage =
+              'Silakan login terlebih dahulu untuk memuat profil Cat Hunter.';
+        }
         notifyListeners();
         return;
       }
@@ -339,10 +387,10 @@ class CatHunterProvider extends ChangeNotifier {
       _isOfflineFallback = false;
       _errorMessage = null;
     } catch (e) {
-      if (_isNetworkOrAuthFailure(e)) {
+      if (isDemo && _isNetworkOrAuthFailure(e)) {
         _activateFallback();
       } else {
-        _errorMessage = e.toString();
+        _errorMessage = _extractErrorMessage(e);
       }
     }
     notifyListeners();
@@ -375,8 +423,15 @@ class CatHunterProvider extends ChangeNotifier {
     try {
       final hasToken = await _tokenStorage.hasToken();
       if (!hasToken) {
-        _activateFallback();
-        return _localScanCheck(catId);
+        if (isDemo) {
+          _activateFallback();
+          return _localScanCheck(catId);
+        }
+        throw ApiException(
+          message: 'Silakan login terlebih dahulu untuk memindai QR kucing.',
+          statusCode: 401,
+          code: 'UNAUTHENTICATED',
+        );
       }
 
       final result = await _service.scanCheck(catId, code: trimmedCode);
@@ -384,11 +439,11 @@ class CatHunterProvider extends ChangeNotifier {
       _replaceCat(result.cat);
       return result;
     } catch (e) {
-      if (_isNetworkOrAuthFailure(e)) {
+      if (isDemo && _isNetworkOrAuthFailure(e)) {
         _activateFallback();
         return _localScanCheck(catId);
       }
-      _errorMessage = e.toString();
+      _errorMessage = _extractErrorMessage(e);
       rethrow;
     } finally {
       _isSubmitting = false;
@@ -421,8 +476,13 @@ class CatHunterProvider extends ChangeNotifier {
     try {
       final hasToken = await _tokenStorage.hasToken();
       if (!hasToken) {
-        _activateFallback();
-        return _recordLocalEncounter(catId);
+        if (isDemo) {
+          _activateFallback();
+          return _recordLocalEncounter(catId);
+        }
+        _errorMessage =
+            'Silakan login terlebih dahulu untuk menyimpan hasil interaksi kucing.';
+        return null;
       }
 
       final result = await _service.completeEncounter(catId, phasesCompleted: 2);
@@ -433,11 +493,11 @@ class CatHunterProvider extends ChangeNotifier {
       _refreshZonesAndProfileQuietly();
       return result.cat;
     } catch (e) {
-      if (_isNetworkOrAuthFailure(e)) {
+      if (isDemo && _isNetworkOrAuthFailure(e)) {
         _activateFallback();
         return _recordLocalEncounter(catId);
       }
-      _errorMessage = e.toString();
+      _errorMessage = _extractErrorMessage(e);
       return null;
     } finally {
       _isSubmitting = false;
@@ -496,8 +556,14 @@ class CatHunterProvider extends ChangeNotifier {
     try {
       final hasToken = await _tokenStorage.hasToken();
       if (!hasToken) {
-        _activateFallback();
-        return _renameLocally(catId, trimmed);
+        if (isDemo) {
+          _activateFallback();
+          return _renameLocally(catId, trimmed);
+        }
+        const message =
+            'Silakan login terlebih dahulu untuk menyimpan nama kucing.';
+        _errorMessage = message;
+        return message;
       }
 
       final updated = await _service.renameCat(catId, trimmed);
@@ -506,11 +572,11 @@ class CatHunterProvider extends ChangeNotifier {
       _refreshZonesAndProfileQuietly();
       return null;
     } catch (e) {
-      if (_isNetworkOrAuthFailure(e)) {
+      if (isDemo && _isNetworkOrAuthFailure(e)) {
         _activateFallback();
         return _renameLocally(catId, trimmed);
       }
-      final message = e.toString();
+      final message = _extractErrorMessage(e);
       _errorMessage = message;
       return message;
     } finally {
@@ -560,9 +626,15 @@ class CatHunterProvider extends ChangeNotifier {
     try {
       final hasToken = await _tokenStorage.hasToken();
       if (!hasToken) {
-        _activateFallback();
-        _selectLocalAvatar(catId);
-        return null;
+        if (isDemo) {
+          _activateFallback();
+          _selectLocalAvatar(catId);
+          return null;
+        }
+        const message =
+            'Silakan login terlebih dahulu untuk mengubah avatar favorit.';
+        _errorMessage = message;
+        return message;
       }
 
       final updated = await _service.setFavoriteAvatar(catId);
@@ -576,12 +648,12 @@ class CatHunterProvider extends ChangeNotifier {
       _refreshZonesAndProfileQuietly();
       return null;
     } catch (e) {
-      if (_isNetworkOrAuthFailure(e)) {
+      if (isDemo && _isNetworkOrAuthFailure(e)) {
         _activateFallback();
         _selectLocalAvatar(catId);
         return null;
       }
-      final message = e.toString();
+      final message = _extractErrorMessage(e);
       _errorMessage = message;
       return message;
     } finally {
@@ -599,10 +671,11 @@ class CatHunterProvider extends ChangeNotifier {
   }
 
   // ------------------------------------------------------------------
-  // Simulasi Demo Debug Sheet (Mode Demo / Lokal)
+  // Simulasi Demo Debug Sheet (Hanya aktif saat isDemo == true)
   // ------------------------------------------------------------------
 
   void resetAllDailyCooldowns() {
+    if (!isDemo) return;
     _mockRepo.resetAllDailyCooldowns();
     _cats = _cats
         .map((c) => c.copyWith(
@@ -616,6 +689,7 @@ class CatHunterProvider extends ChangeNotifier {
   }
 
   void simulateFourEncounters(String catId) {
+    if (!isDemo) return;
     _mockRepo.simulateFourEncounters(catId);
     final old = getCatById(catId);
     _replaceCat(
