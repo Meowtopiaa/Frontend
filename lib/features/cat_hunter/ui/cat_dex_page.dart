@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../cat_dex/views/cat_dex_tab_screen.dart';
-import '../cat_dex/views/profile_tab_screen.dart';
 import '../constants/app_colors.dart';
 import '../constants/app_dimensions.dart';
 import '../logic/cat_hunter_provider.dart';
@@ -31,7 +30,7 @@ class _CatDexPageState extends State<CatDexPage> {
   @override
   void initState() {
     super.initState();
-    _currentIndex = widget.initialIndex;
+    _currentIndex = widget.initialIndex.clamp(0, 1);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       context.read<CatHunterProvider>().loadAll();
@@ -56,7 +55,7 @@ class _CatDexPageState extends State<CatDexPage> {
         children: [
           Column(
             children: [
-              // Sub-tab switcher for Cat-Dex, Peta Zona, and Profil
+              // Sub-tab switcher for Cat-Dex and Peta Zona
               Container(
                 color: AppColors.cardBg(context),
                 padding: EdgeInsets.only(
@@ -85,11 +84,6 @@ class _CatDexPageState extends State<CatDexPage> {
                         label: 'Peta Zona',
                         icon: Icons.map_rounded,
                       ),
-                      _buildNavPill(
-                        index: 2,
-                        label: 'Profil',
-                        icon: Icons.person_rounded,
-                      ),
                     ],
                   ),
                 ),
@@ -106,7 +100,6 @@ class _CatDexPageState extends State<CatDexPage> {
                         openCatProfileId: widget.openCatProfileId,
                       ),
                       const TerritoryMapScreen(),
-                      const ProfileTabScreen(),
                     ],
                   ),
                 ),

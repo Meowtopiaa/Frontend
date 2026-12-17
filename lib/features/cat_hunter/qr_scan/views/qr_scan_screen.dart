@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/network/api_exception.dart';
@@ -23,17 +24,29 @@ class QrScanScreen extends StatefulWidget {
 }
 
 class _QrScanScreenState extends State<QrScanScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+  final MobileScannerController _scannerController = MobileScannerController(
+    formats: [BarcodeFormat.qrCode],
+    detectionSpeed: DetectionSpeed.noDuplicates,
+    autoStart: false,
+  );
   late AnimationController _scannerAnimController;
   late Animation<double> _scanLineAnimation;
   final TextEditingController _manualCodeController = TextEditingController();
+
+  bool _cameraEnabled = false;
+  bool _active = true;
   bool _isFlashOn = false;
   bool _isChecking = false;
   String? _selectedCatId;
+  String? _lastFailedToken;
+  DateTime? _lastFailedAt;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+
     final provider = context.read<CatHunterProvider>();
     final cats = provider.allCats;
     if (widget.initialCatId != null && cats.isNotEmpty) {
@@ -61,20 +74,112 @@ class _QrScanScreenState extends State<QrScanScreen>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final active = TickerMode.valuesOf(context).enabled;
+    if (_active != active && _cameraEnabled) {
+      if (active && !_isChecking) {
+        _scannerController.start();
+      } else {
+        _scannerController.stop();
+      }
+    }
+    _active = active;
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!_cameraEnabled) return;
+    if (state == AppLifecycleState.inactive) {
+      _scannerController.stop();
+    } else if (state == AppLifecycleState.resumed && _active && !_isChecking) {
+      _scannerController.start();
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _scannerController.dispose();
     _manualCodeController.dispose();
     _scannerAnimController.dispose();
     super.dispose();
   }
 
-  Future<void> _handleScanDetected(CatModel selectedCat) async {
+  bool _isInFailureCooldown(String token) {
+    if (_lastFailedToken != token || _lastFailedAt == null) return false;
+    return DateTime.now().difference(_lastFailedAt!) <
+        const Duration(milliseconds: 2500);
+  }
+
+  Future<void> _toggleCamera() async {
+    if (_cameraEnabled) {
+      await _scannerController.stop();
+      if (!mounted) return;
+      setState(() {
+        _cameraEnabled = false;
+        _isFlashOn = false;
+      });
+    } else {
+      setState(() => _cameraEnabled = true);
+      try {
+        await _scannerController.start();
+      } catch (_) {
+        // Error ditangani oleh errorBuilder MobileScanner.
+      }
+    }
+  }
+
+  Future<void> _toggleFlash() async {
+    if (!_cameraEnabled) {
+      _showErrorSnackBar('Aktifkan kamera terlebih dahulu untuk menyalakan flash.');
+      return;
+    }
+    try {
+      await _scannerController.toggleTorch();
+      if (!mounted) return;
+      setState(() => _isFlashOn = !_isFlashOn);
+    } catch (_) {
+      if (!mounted) return;
+      _showErrorSnackBar('Flash tidak tersedia pada perangkat ini.');
+    }
+  }
+
+  Future<void> _handleCameraQrDetected(String rawToken) async {
+    final token = rawToken.trim();
+    if (_isChecking || token.isEmpty || _isInFailureCooldown(token)) return;
+
+    final provider = context.read<CatHunterProvider>();
+    final matchedCat = provider.getCatByQr(token);
+    if (mounted) {
+      setState(() {
+        _selectedCatId = matchedCat.id;
+        _manualCodeController.text = token;
+      });
+    }
+    await _handleScanDetected(
+      matchedCat,
+      overrideQrCode: token,
+      fromCamera: true,
+    );
+  }
+
+  Future<void> _handleScanDetected(
+    CatModel selectedCat, {
+    String? overrideQrCode,
+    bool fromCamera = false,
+  }) async {
     if (_isChecking) return;
 
     final provider = context.read<CatHunterProvider>();
-    final manualInput = _manualCodeController.text.trim();
+    final manualInput = (overrideQrCode ?? _manualCodeController.text).trim();
     final codeToCheck = manualInput.isNotEmpty ? manualInput : selectedCat.qrHash;
 
     setState(() => _isChecking = true);
+    if (_cameraEnabled) {
+      await _scannerController.stop();
+    }
+    if (!mounted) return;
 
     try {
       final result = await provider.checkScan(
@@ -84,6 +189,10 @@ class _QrScanScreenState extends State<QrScanScreen>
       if (!mounted) return;
 
       if (!result.isAvailable) {
+        if (fromCamera) {
+          _lastFailedToken = codeToCheck;
+          _lastFailedAt = DateTime.now();
+        }
         _showErrorSnackBar(
           'Kucing ini sedang tidak berada di kampus atau sedang dalam perawatan.',
         );
@@ -91,24 +200,42 @@ class _QrScanScreenState extends State<QrScanScreen>
       }
 
       if (!result.canScanToday) {
+        if (fromCamera) {
+          _lastFailedToken = codeToCheck;
+          _lastFailedAt = DateTime.now();
+        }
         _showAlreadyScannedDialog(result.cat);
         return;
       }
 
-      Navigator.of(context).push(
+      _lastFailedToken = null;
+      _lastFailedAt = null;
+
+      await Navigator.of(context).push(
         MaterialPageRoute(
           builder: (_) => TameSplashScreen(catId: result.cat.id),
         ),
       );
     } on ApiException catch (e) {
       if (!mounted) return;
+      if (fromCamera) {
+        _lastFailedToken = codeToCheck;
+        _lastFailedAt = DateTime.now();
+      }
       _showErrorSnackBar(e.message);
     } catch (_) {
       if (!mounted) return;
+      if (fromCamera) {
+        _lastFailedToken = codeToCheck;
+        _lastFailedAt = DateTime.now();
+      }
       _showErrorSnackBar('Gagal memverifikasi QR kalung kucing. Coba lagi ya.');
     } finally {
       if (mounted) {
         setState(() => _isChecking = false);
+        if (_cameraEnabled && _active) {
+          _scannerController.start();
+        }
       }
     }
   }
@@ -126,7 +253,7 @@ class _QrScanScreenState extends State<QrScanScreen>
   void _showAlreadyScannedDialog(CatModel cat) {
     showDialog<void>(
       context: context,
-      barrierColor: Colors.black.withOpacity(0.55),
+      barrierColor: Colors.black.withValues(alpha: 0.55),
       builder: (dialogContext) {
         return Dialog(
           backgroundColor: AppColors.cardBg(dialogContext),
@@ -185,10 +312,291 @@ class _QrScanScreenState extends State<QrScanScreen>
     );
   }
 
+  Widget _buildCameraViewfinder() {
+    return Container(
+      height: 290,
+      decoration: BoxDecoration(
+        color: const Color(0xFF1E1E24),
+        borderRadius: BorderRadius.circular(AppDimensions.radiusCard),
+        boxShadow: AppDimensions.cardShadow,
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(AppDimensions.radiusCard),
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Positioned.fill(
+              child: _cameraEnabled
+                  ? MobileScanner(
+                      controller: _scannerController,
+                      onDetect: (capture) {
+                        if (capture.barcodes.isNotEmpty) {
+                          final token = capture.barcodes.first.rawValue;
+                          if (token != null) {
+                            _handleCameraQrDetected(token);
+                          }
+                        }
+                      },
+                      errorBuilder: (context, error, child) => const ColoredBox(
+                        color: Color(0xFF1E1E24),
+                        child: Center(
+                          child: Padding(
+                            padding: EdgeInsets.all(24),
+                            child: Text(
+                              'Kamera belum tersedia. Izinkan akses kamera atau gunakan pilihan dropdown / kode manual di bawah.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 13,
+                                height: 1.5,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    )
+                  : const ColoredBox(
+                      color: Color(0xFF1E1E24),
+                      child: Opacity(
+                        opacity: 0.15,
+                        child: GridPaper(
+                          color: Colors.white,
+                          divisions: 2,
+                          subdivisions: 1,
+                        ),
+                      ),
+                    ),
+            ),
+
+            // Viewfinder framing & scan line overlay
+            IgnorePointer(
+              child: SizedBox(
+                width: 200,
+                height: 200,
+                child: Stack(
+                  children: [
+                    Positioned(
+                      top: 0,
+                      left: 0,
+                      child: Container(
+                        width: 32,
+                        height: 32,
+                        decoration: const BoxDecoration(
+                          border: Border(
+                            top: BorderSide(color: AppColors.primary, width: 4),
+                            left: BorderSide(color: AppColors.primary, width: 4),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      top: 0,
+                      right: 0,
+                      child: Container(
+                        width: 32,
+                        height: 32,
+                        decoration: const BoxDecoration(
+                          border: Border(
+                            top: BorderSide(color: AppColors.primary, width: 4),
+                            right: BorderSide(color: AppColors.primary, width: 4),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      bottom: 0,
+                      left: 0,
+                      child: Container(
+                        width: 32,
+                        height: 32,
+                        decoration: const BoxDecoration(
+                          border: Border(
+                            bottom: BorderSide(color: AppColors.primary, width: 4),
+                            left: BorderSide(color: AppColors.primary, width: 4),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      bottom: 0,
+                      right: 0,
+                      child: Container(
+                        width: 32,
+                        height: 32,
+                        decoration: const BoxDecoration(
+                          border: Border(
+                            bottom: BorderSide(color: AppColors.primary, width: 4),
+                            right: BorderSide(color: AppColors.primary, width: 4),
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (_cameraEnabled)
+                      AnimatedBuilder(
+                        animation: _scanLineAnimation,
+                        builder: (context, child) {
+                          return Positioned(
+                            top: _scanLineAnimation.value * 200,
+                            left: 8,
+                            right: 8,
+                            child: Container(
+                              height: 3,
+                              decoration: BoxDecoration(
+                                color: AppColors.primary,
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: AppColors.primary.withValues(alpha: 0.8),
+                                    blurRadius: 8,
+                                    spreadRadius: 2,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                  ],
+                ),
+              ),
+            ),
+
+            // Center CTA to enable camera when camera is off
+            if (!_cameraEnabled)
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.08),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.qr_code_scanner_rounded,
+                      size: 44,
+                      color: Colors.white70,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  FilledButton.icon(
+                    onPressed: _toggleCamera,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 10,
+                      ),
+                    ),
+                    icon: const Icon(Icons.videocam_rounded, size: 18),
+                    label: const Text(
+                      'Aktifkan Kamera QR',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ],
+              ),
+
+            // Top-left camera stop button when active
+            if (_cameraEnabled)
+              Positioned(
+                top: 14,
+                left: 14,
+                child: GestureDetector(
+                  onTap: _toggleCamera,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.5),
+                      borderRadius:
+                          BorderRadius.circular(AppDimensions.radiusFull),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.videocam_off_rounded,
+                          color: Colors.white,
+                          size: 16,
+                        ),
+                        SizedBox(width: 4),
+                        Text(
+                          'Matikan',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+
+            // Top-right flash/torch button
+            Positioned(
+              top: 14,
+              right: 14,
+              child: GestureDetector(
+                onTap: _toggleFlash,
+                child: Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: _isFlashOn
+                        ? AppColors.primary
+                        : Colors.black.withValues(alpha: 0.45),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    _isFlashOn
+                        ? Icons.flash_on_rounded
+                        : Icons.flash_off_rounded,
+                    color: Colors.white,
+                    size: 20,
+                  ),
+                ),
+              ),
+            ),
+
+            // Bottom helper pill
+            Positioned(
+              bottom: 14,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.55),
+                  borderRadius: BorderRadius.circular(AppDimensions.radiusFull),
+                ),
+                child: Text(
+                  _cameraEnabled
+                      ? 'Arahkan kamera ke kalung QR kucing kampus'
+                      : 'Aktifkan kamera atau pilih kucing dari dropdown',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<CatHunterProvider>();
     final allCats = provider.allCats;
+    final bottomInset = MediaQuery.of(context).padding.bottom;
 
     if (allCats.isEmpty) {
       return Scaffold(
@@ -196,10 +604,13 @@ class _QrScanScreenState extends State<QrScanScreen>
         appBar: const AppHeaderBar(
           title: 'Kucing Kampus',
           subtitle: 'TelCat World • Pemindai QR',
-          statusText: 'QR Kalung',
           showBackButton: true,
         ),
-        body: const Center(child: CircularProgressIndicator()),
+        body: Center(
+          child: provider.isLoading
+              ? const CircularProgressIndicator(color: AppColors.primary)
+              : const Text('Belum ada kucing kampus yang tersedia.'),
+        ),
       );
     }
 
@@ -214,7 +625,7 @@ class _QrScanScreenState extends State<QrScanScreen>
       appBar: AppHeaderBar(
         title: 'Kucing Kampus',
         subtitle: 'TelCat World • Pemindai QR',
-        statusText: provider.isOfflineFallback ? 'Mode Demo' : 'Terhubung',
+        statusText: provider.isOfflineFallback ? 'Mode Demo' : 'Aktif',
         showBackButton: true,
         onTitleHoldTwoSeconds: () => showDemoDebugSheet(
           context,
@@ -222,10 +633,13 @@ class _QrScanScreenState extends State<QrScanScreen>
         ),
       ),
       body: SafeArea(
+        top: false,
         child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppDimensions.marginHorizontal,
-            vertical: AppDimensions.spaceMd,
+          padding: EdgeInsets.fromLTRB(
+            AppDimensions.marginHorizontal,
+            AppDimensions.spaceMd,
+            AppDimensions.marginHorizontal,
+            110 + bottomInset,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -239,7 +653,7 @@ class _QrScanScreenState extends State<QrScanScreen>
                   borderRadius:
                       BorderRadius.circular(AppDimensions.radiusFull),
                   border: Border.all(
-                    color: AppColors.sweetSpotGreen.withOpacity(0.3),
+                    color: AppColors.sweetSpotGreen.withValues(alpha: 0.3),
                     width: 1,
                   ),
                 ),
@@ -269,212 +683,12 @@ class _QrScanScreenState extends State<QrScanScreen>
 
               const SizedBox(height: AppDimensions.spaceMd),
 
-              // Camera Viewfinder Card
-              Container(
-                height: 290,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF1E1E24),
-                  borderRadius:
-                      BorderRadius.circular(AppDimensions.radiusCard),
-                  boxShadow: AppDimensions.cardShadow,
-                ),
-                child: ClipRRect(
-                  borderRadius:
-                      BorderRadius.circular(AppDimensions.radiusCard),
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      const Opacity(
-                        opacity: 0.15,
-                        child: GridPaper(
-                          color: Colors.white,
-                          divisions: 2,
-                          subdivisions: 1,
-                        ),
-                      ),
-                      SizedBox(
-                        width: 200,
-                        height: 200,
-                        child: Stack(
-                          children: [
-                            Positioned(
-                              top: 0,
-                              left: 0,
-                              child: Container(
-                                width: 32,
-                                height: 32,
-                                decoration: const BoxDecoration(
-                                  border: Border(
-                                    top: BorderSide(
-                                      color: AppColors.primary,
-                                      width: 4,
-                                    ),
-                                    left: BorderSide(
-                                      color: AppColors.primary,
-                                      width: 4,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                            Positioned(
-                              top: 0,
-                              right: 0,
-                              child: Container(
-                                width: 32,
-                                height: 32,
-                                decoration: const BoxDecoration(
-                                  border: Border(
-                                    top: BorderSide(
-                                      color: AppColors.primary,
-                                      width: 4,
-                                    ),
-                                    right: BorderSide(
-                                      color: AppColors.primary,
-                                      width: 4,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                            Positioned(
-                              bottom: 0,
-                              left: 0,
-                              child: Container(
-                                width: 32,
-                                height: 32,
-                                decoration: const BoxDecoration(
-                                  border: Border(
-                                    bottom: BorderSide(
-                                      color: AppColors.primary,
-                                      width: 4,
-                                    ),
-                                    left: BorderSide(
-                                      color: AppColors.primary,
-                                      width: 4,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                            Positioned(
-                              bottom: 0,
-                              right: 0,
-                              child: Container(
-                                width: 32,
-                                height: 32,
-                                decoration: const BoxDecoration(
-                                  border: Border(
-                                    bottom: BorderSide(
-                                      color: AppColors.primary,
-                                      width: 4,
-                                    ),
-                                    right: BorderSide(
-                                      color: AppColors.primary,
-                                      width: 4,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                            AnimatedBuilder(
-                              animation: _scanLineAnimation,
-                              builder: (context, child) {
-                                return Positioned(
-                                  top: _scanLineAnimation.value * 200,
-                                  left: 8,
-                                  right: 8,
-                                  child: Container(
-                                    height: 3,
-                                    decoration: BoxDecoration(
-                                      color: AppColors.primary,
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color:
-                                              AppColors.primary.withOpacity(0.8),
-                                          blurRadius: 8,
-                                          spreadRadius: 2,
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                );
-                              },
-                            ),
-                            Center(
-                              child: Container(
-                                padding: const EdgeInsets.all(12),
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withOpacity(0.08),
-                                  shape: BoxShape.circle,
-                                ),
-                                child: const Icon(
-                                  Icons.qr_code_2_rounded,
-                                  size: 48,
-                                  color: Colors.white70,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Positioned(
-                        top: 14,
-                        right: 14,
-                        child: GestureDetector(
-                          onTap: () {
-                            setState(() {
-                              _isFlashOn = !_isFlashOn;
-                            });
-                          },
-                          child: Container(
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              color: _isFlashOn
-                                  ? AppColors.primary
-                                  : Colors.black.withOpacity(0.4),
-                              shape: BoxShape.circle,
-                            ),
-                            child: Icon(
-                              _isFlashOn
-                                  ? Icons.flash_on_rounded
-                                  : Icons.flash_off_rounded,
-                              color: Colors.white,
-                              size: 20,
-                            ),
-                          ),
-                        ),
-                      ),
-                      Positioned(
-                        bottom: 14,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 6,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.black.withOpacity(0.5),
-                            borderRadius: BorderRadius.circular(
-                                AppDimensions.radiusFull),
-                          ),
-                          child: const Text(
-                            'Arahkan kamera ke kalung QR kucing kampus',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+              // Live MobileScanner Camera Viewfinder Card
+              _buildCameraViewfinder(),
 
               const SizedBox(height: AppDimensions.spaceMd),
 
-              // Target Selector & Optional Manual QR Code Input
+              // Target Selector (Dropdown) & Optional Manual QR Code Input
               Container(
                 padding: const EdgeInsets.all(AppDimensions.spaceMd),
                 decoration: BoxDecoration(
@@ -518,7 +732,7 @@ class _QrScanScreenState extends State<QrScanScreen>
                     ),
                     const SizedBox(height: 10),
                     DropdownButtonFormField<String>(
-                      value: resolvedId,
+                      initialValue: resolvedId,
                       isExpanded: true,
                       decoration: InputDecoration(
                         contentPadding: const EdgeInsets.symmetric(
@@ -625,8 +839,6 @@ class _QrScanScreenState extends State<QrScanScreen>
                 isLoading: _isChecking || provider.isSubmitting,
                 onPressed: () => _handleScanDetected(selectedCat),
               ),
-
-              const SizedBox(height: AppDimensions.spaceMd),
             ],
           ),
         ),
