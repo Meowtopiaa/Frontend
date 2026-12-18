@@ -272,7 +272,7 @@ class _ScannerPageState extends State<ScannerPage> {
             child: ElevatedButton.icon(
               onPressed: _isProcessing ? null : _showManualInputDialog,
               icon: const Icon(Icons.keyboard),
-              label: const Text('Input Kode Manual (Kalung Rusak/Hilang)'),
+              label: const Text('Input Kode Manual'),
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppConstants.primaryColor,
                 foregroundColor: Colors.white,
@@ -288,15 +288,15 @@ class _ScannerPageState extends State<ScannerPage> {
   String _getTitle() {
     switch (widget.purpose) {
       case ScanPurpose.feeding:
-        return 'Scan QR Titik Makan (Spot)';
+        return 'Pindai QR Spot';
       case ScanPurpose.encounter:
-        return 'Scan QR Kalung Kucing (Dekati)';
+        return 'Pindai QR Kalung';
       case ScanPurpose.pickup:
-        return 'Scan QR Serah Terima Kucing';
+        return 'Pindai QR Serah Terima';
       case ScanPurpose.returns:
-        return 'Scan QR Pengembalian Kucing';
+        return 'Pindai QR Pengembalian';
       case ScanPurpose.profile:
-        return 'Pindai QR Meowtopia';
+        return 'Pindai QR';
     }
   }
 }

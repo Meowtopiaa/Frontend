@@ -34,6 +34,7 @@ class FeedingSpotProvider extends ChangeNotifier {
   FeedingSession? session;
   bool _isLoading = false;
   bool _isLoadingHistory = false;
+  bool _isLoadingFavorites = false;
   bool _isLoadingHeatmap = false;
   bool _showHeatmap = false;
   bool _loaded = false;
@@ -68,9 +69,66 @@ class FeedingSpotProvider extends ChangeNotifier {
 
   bool isFavorite(String id) => _favorites.contains(id);
 
-  void toggleFavorite(String id) {
-    if (!_favorites.add(id)) _favorites.remove(id);
+  void clearUserData() {
+    if (isDemo) return;
+    _history.clear();
+    _favorites.clear();
+    session = null;
+    _historyErrorMessage = null;
     notifyListeners();
+  }
+
+  int? _statusCodeOf(Object e) => e is DioException
+      ? (e.error is ApiException
+            ? (e.error as ApiException).statusCode
+            : e.response?.statusCode)
+      : (e is ApiException ? e.statusCode : null);
+
+  Future<void> fetchFavorites() async {
+    if (isDemo || _isLoadingFavorites) return;
+    _isLoadingFavorites = true;
+    try {
+      final ids = await _service.getFavoriteSpotIds();
+      _favorites
+        ..clear()
+        ..addAll(ids);
+      notifyListeners();
+    } catch (e) {
+      if (_statusCodeOf(e) == 401 && _favorites.isNotEmpty) {
+        _favorites.clear();
+        notifyListeners();
+      }
+    } finally {
+      _isLoadingFavorites = false;
+    }
+  }
+
+  /// Mengubah status favorit dengan update optimistik dan rollback bila API gagal.
+  Future<String?> toggleFavorite(String id) async {
+    final added = _favorites.add(id);
+    if (!added) _favorites.remove(id);
+    notifyListeners();
+    if (isDemo) return null;
+
+    try {
+      if (added) {
+        await _service.addFavoriteSpot(id);
+      } else {
+        await _service.removeFavoriteSpot(id);
+      }
+      return null;
+    } catch (e) {
+      if (added) {
+        _favorites.remove(id);
+      } else {
+        _favorites.add(id);
+      }
+      notifyListeners();
+      if (_statusCodeOf(e) == 401) {
+        return 'Silakan login terlebih dahulu untuk menyimpan favorit.';
+      }
+      return _extractErrorMessage(e);
+    }
   }
 
   void toggleHeatmap([bool? value]) {
@@ -148,7 +206,10 @@ class FeedingSpotProvider extends ChangeNotifier {
     try {
       if (!isDemo) {
         _spots = await _service.getSpots();
-        await fetchMyActivities(silentAuthError: true);
+        await Future.wait([
+          fetchMyActivities(silentAuthError: true),
+          fetchFavorites(),
+        ]);
       } else {
         // Coba sinkronisasi data spot aktual dari backend bila server aktif,
         // dengan fallback otomatis ke data contoh apabila berjalan secara offline.
@@ -214,11 +275,10 @@ class FeedingSpotProvider extends ChangeNotifier {
         ..clear()
         ..addAll(merged);
     } catch (e) {
-      final statusCode = e is DioException
-          ? (e.error is ApiException
-                ? (e.error as ApiException).statusCode
-                : e.response?.statusCode)
-          : (e is ApiException ? e.statusCode : null);
+      final statusCode = _statusCodeOf(e);
+      if (statusCode == 401 && _history.isNotEmpty) {
+        _history.clear();
+      }
       if (!(silentAuthError && statusCode == 401)) {
         _historyErrorMessage = _extractErrorMessage(e);
       }

@@ -64,6 +64,20 @@ class AuthService {
     return UserModel.fromJson(response.data['data']);
   }
 
+  Future<UserModel> updateProfile({required String name, String? phone}) async {
+    final trimmedPhone = phone?.trim();
+    final response = await _client.patch(
+      '/me',
+      data: {
+        'name': name.trim(),
+        'phone': (trimmedPhone == null || trimmedPhone.isEmpty)
+            ? null
+            : trimmedPhone,
+      },
+    );
+    return UserModel.fromJson(response.data['data']);
+  }
+
   Future<void> verifyEmailOtp(String otp) async {
     await _client.post('/auth/email/otp/verify', data: {'otp': otp});
   }

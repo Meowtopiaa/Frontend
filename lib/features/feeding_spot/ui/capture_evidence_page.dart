@@ -120,15 +120,16 @@ class _CaptureEvidencePageState extends State<CaptureEvidencePage>
       child: Column(
         children: [
           const Text(
-            'Pastikan mangkuk dan pakan terlihat jelas. Foto diambil langsung dari kamera, tanpa galeri.',
-            style: TextStyle(color: MeowStyle.brown, fontSize: 13, height: 1.5),
+            'Arahkan kamera ke mangkuk yang sudah terisi pakan.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: MeowStyle.brown, fontSize: 13, height: 1.45),
           ),
           const SizedBox(height: 18),
           Expanded(
             child: ClipRRect(
               borderRadius: BorderRadius.circular(24),
               child: Container(
-                color: MeowStyle.slate,
+                color: const Color(0xFF231914),
                 alignment: Alignment.center,
                 width: double.infinity,
                 child: _camera?.value.isInitialized == true

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import 'package:meowtopia/core/hub/register_actions.dart';
@@ -8,6 +9,7 @@ import 'package:meowtopia/features/cat/logic/cat_provider.dart';
 import 'package:meowtopia/features/cat/ui/cat_detail_page.dart';
 import 'package:meowtopia/features/cat_identification/logic/identification_provider.dart';
 import 'package:meowtopia/features/cat_identification/ui/result_page.dart';
+import 'package:meowtopia/features/cat_identification/ui/scan_qr_page.dart';
 
 void main() {
   group('CatModel & QR Identification Tests', () {
@@ -65,6 +67,11 @@ void main() {
     });
 
     testWidgets('CatDetailPage merender hero card, identitas, dan aksi cepat tanpa error', (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
       registerDefaultCatActions();
       final catProvider = CatProvider()
         ..setSelectedCat(
@@ -98,7 +105,11 @@ void main() {
 
       expect(find.text('Oyen'), findsOneWidget);
       expect(find.text('CAT001'), findsOneWidget);
-      expect(find.text('Sehat'), findsOneWidget);
+      expect(find.text('TULT'), findsOneWidget);
+      expect(find.textContaining('Tabby'), findsNothing);
+      expect(find.text('Sehat'), findsNothing);
+      expect(find.text('Kategori Usia'), findsOneWidget);
+      expect(find.byTooltip('Sukai kucing ini'), findsOneWidget);
       expect(find.text('Identitas Kucing'), findsOneWidget);
       expect(find.text('Jantan'), findsOneWidget);
       expect(find.text('Sudah steril'), findsOneWidget);
@@ -128,6 +139,49 @@ void main() {
       expect(find.text('Teridentifikasi · 100%'), findsOneWidget);
       expect(find.text('Jantan'), findsOneWidget);
       expect(find.text('Buka Profil Lengkap Kucing'), findsOneWidget);
+    });
+
+    testWidgets('ScanQrPage meneruskan kode spot pakan ke alur feeding spot', (tester) async {
+      String? capturedToken;
+      final router = GoRouter(
+        initialLocation: '/identify',
+        routes: [
+          GoRoute(
+            path: '/identify',
+            builder: (_, __) => const ScanQrPage(),
+          ),
+          GoRoute(
+            path: '/feeding/scan',
+            builder: (_, state) {
+              capturedToken = state.uri.queryParameters['qr_token'];
+              return const Scaffold(body: Text('SPOT_ROUTE_OK'));
+            },
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<IdentificationProvider>(
+              create: (_) => IdentificationProvider(),
+            ),
+            ChangeNotifierProvider<CatProvider>(create: (_) => CatProvider()),
+          ],
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Kode Manual'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'SPOT-TULT-01');
+      await tester.tap(find.text('Cari'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('SPOT_ROUTE_OK'), findsOneWidget);
+      expect(capturedToken, 'SPOT-TULT-01');
     });
   });
 }

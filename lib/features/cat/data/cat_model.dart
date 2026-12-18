@@ -18,7 +18,10 @@ class CatModel {
   final String adoptionStatus;
   final String? temperament;
   final String? description;
+  final String? specialNeeds;
+  final String? gameRarity;
   final String? primaryPhotoUrl;
+  final List<String> photoUrls;
   final double? lastSeenLat;
   final double? lastSeenLng;
   final String? lastSeenLocationName;
@@ -39,7 +42,10 @@ class CatModel {
     this.adoptionStatus = 'UNREVIEWED',
     this.temperament,
     this.description,
+    this.specialNeeds,
+    this.gameRarity,
     this.primaryPhotoUrl,
+    this.photoUrls = const [],
     this.lastSeenLat,
     this.lastSeenLng,
     this.lastSeenLocationName,
@@ -48,6 +54,29 @@ class CatModel {
   factory CatModel.fromJson(Map<String, dynamic> json) {
     final rawPhoto =
         (json['primary_photo_url'] ?? json['photo_url'])?.toString().trim();
+    final resolvedPrimary = (rawPhoto != null && rawPhoto.isNotEmpty)
+        ? _resolveMediaUrl(rawPhoto)
+        : null;
+    final parsedGallery = <String>[];
+    if (resolvedPrimary != null) {
+      parsedGallery.add(resolvedPrimary);
+    }
+    if (json['photos'] is List) {
+      for (final entry in (json['photos'] as List)) {
+        String? raw;
+        if (entry is Map) {
+          raw = (entry['url'] ?? entry['photo_url'])?.toString().trim();
+        } else if (entry is String) {
+          raw = entry.trim();
+        }
+        if (raw != null && raw.isNotEmpty) {
+          final url = _resolveMediaUrl(raw);
+          if (!parsedGallery.contains(url)) {
+            parsedGallery.add(url);
+          }
+        }
+      }
+    }
     final territory = json['territory'] is Map
         ? Map<String, dynamic>.from(json['territory'] as Map)
         : null;
@@ -84,9 +113,10 @@ class CatModel {
           (json['adoption_status'] ?? 'UNREVIEWED').toString().toUpperCase(),
       temperament: json['temperament']?.toString(),
       description: json['description']?.toString(),
-      primaryPhotoUrl: (rawPhoto != null && rawPhoto.isNotEmpty)
-          ? _resolveMediaUrl(rawPhoto)
-          : null,
+      specialNeeds: json['special_needs']?.toString(),
+      gameRarity: json['game_rarity']?.toString(),
+      primaryPhotoUrl: resolvedPrimary,
+      photoUrls: parsedGallery,
       lastSeenLat: json['last_seen_lat'] != null
           ? double.tryParse(json['last_seen_lat'].toString())
           : null,
@@ -113,11 +143,21 @@ class CatModel {
     return raw.startsWith('/') ? '$origin$raw' : '$origin/$raw';
   }
 
-  String get genderLabel => switch (gender.toUpperCase()) {
-    'MALE' => 'Jantan',
-    'FEMALE' => 'Betina',
-    _ => 'Belum diketahui',
-  };
+  bool get isMale {
+    final g = gender.trim().toUpperCase();
+    return g == 'MALE' || g == 'JANTAN' || g == 'M';
+  }
+
+  bool get isFemale {
+    final g = gender.trim().toUpperCase();
+    return g == 'FEMALE' || g == 'BETINA' || g == 'F';
+  }
+
+  String get genderLabel {
+    if (isMale) return 'Jantan';
+    if (isFemale) return 'Betina';
+    return 'Belum diketahui';
+  }
 
   String get ageGroupLabel => switch (ageGroup.toUpperCase()) {
     'KITTEN' => 'Anak kucing',
@@ -143,6 +183,25 @@ class CatModel {
     'NOT_READY' => 'Belum siap adopsi',
     _ => 'Kucing kampus',
   };
+
+  List<String> get galleryUrls {
+    if (photoUrls.isNotEmpty) return photoUrls;
+    if (primaryPhotoUrl != null && primaryPhotoUrl!.isNotEmpty) {
+      return [primaryPhotoUrl!];
+    }
+    return const [];
+  }
+
+  List<String> get temperamentTags {
+    final raw = temperament?.trim();
+    if (raw == null || raw.isEmpty) return const [];
+    return raw
+        .split(RegExp(r'[,&·/|]+'))
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty)
+        .take(4)
+        .toList();
+  }
 
   String get displayColorPattern {
     final parts = <String>[

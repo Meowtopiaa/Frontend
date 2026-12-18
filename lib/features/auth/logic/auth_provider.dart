@@ -7,7 +7,11 @@ import '../data/auth_service.dart';
 import '../data/user_model.dart';
 
 class AuthProvider extends ChangeNotifier {
-  final AuthService _authService = AuthService();
+  AuthProvider({AuthService? authService, UserModel? initialUser})
+    : _authService = authService ?? AuthService(),
+      _user = initialUser;
+
+  final AuthService _authService;
   final TokenStorage _tokenStorage = TokenStorage();
 
   UserModel? _user;
@@ -152,6 +156,24 @@ class AuthProvider extends ChangeNotifier {
       final token = result['token'] as String;
       await _tokenStorage.saveToken(token);
       _user = result['user'] as UserModel;
+      _isLoading = false;
+      notifyListeners();
+      return true;
+    } catch (e) {
+      _isLoading = false;
+      _errorMessage = _messageFor(e);
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<bool> updateProfile({required String name, String? phone}) async {
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      _user = await _authService.updateProfile(name: name, phone: phone);
       _isLoading = false;
       notifyListeners();
       return true;

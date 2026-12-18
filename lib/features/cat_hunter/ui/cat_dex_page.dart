@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../cat_dex/views/cat_dex_tab_screen.dart';
@@ -60,32 +61,47 @@ class _CatDexPageState extends State<CatDexPage> {
                 color: AppColors.cardBg(context),
                 padding: EdgeInsets.only(
                   top: MediaQuery.of(context).padding.top + 8,
-                  left: AppDimensions.marginHorizontal,
+                  left: 8,
                   right: AppDimensions.marginHorizontal,
                   bottom: 8,
                 ),
-                child: Container(
-                  padding: const EdgeInsets.all(4),
-                  decoration: BoxDecoration(
-                    color: AppColors.subtleBg(context),
-                    borderRadius:
-                        BorderRadius.circular(AppDimensions.radiusButton),
-                    border: Border.all(color: AppColors.borderOf(context)),
-                  ),
-                  child: Row(
-                    children: [
-                      _buildNavPill(
-                        index: 0,
-                        label: 'Cat-Dex',
-                        icon: Icons.pets_rounded,
+                child: Row(
+                  children: [
+                    IconButton(
+                      tooltip: 'Kembali',
+                      onPressed: () =>
+                          context.canPop() ? context.pop() : context.go('/home'),
+                      icon: Icon(
+                        Icons.arrow_back_rounded,
+                        color: AppColors.textPrimaryOf(context),
                       ),
-                      _buildNavPill(
-                        index: 1,
-                        label: 'Peta Zona',
-                        icon: Icons.map_rounded,
+                    ),
+                    Expanded(
+                      child: Container(
+                        padding: const EdgeInsets.all(4),
+                        decoration: BoxDecoration(
+                          color: AppColors.subtleBg(context),
+                          borderRadius:
+                              BorderRadius.circular(AppDimensions.radiusButton),
+                          border: Border.all(color: AppColors.borderOf(context)),
+                        ),
+                        child: Row(
+                          children: [
+                            _buildNavPill(
+                              index: 0,
+                              label: 'Cat-Dex',
+                              icon: Icons.pets_rounded,
+                            ),
+                            _buildNavPill(
+                              index: 1,
+                              label: 'Peta Zona',
+                              icon: Icons.map_rounded,
+                            ),
+                          ],
+                        ),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
               Expanded(
@@ -107,10 +123,10 @@ class _CatDexPageState extends State<CatDexPage> {
             ],
           ),
 
-          // Floating Pindai QR button positioned cleanly above Super App bottom bar
+          // Floating Pindai QR button (shell bottom bar is hidden inside modules)
           Positioned(
             right: 16,
-            bottom: 94 + bottomInset,
+            bottom: 20 + bottomInset,
             child: GestureDetector(
               onTap: _openQrScanner,
               child: Container(

@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
@@ -35,11 +36,13 @@ class CatSocialProvider extends ChangeNotifier {
 
   bool _isLoading = false;
   bool _isSubmitting = false;
+  bool _requiresAuth = false;
   String? _errorMessage;
   bool _usedCatOfDayFallback = false;
 
   bool get isLoading => _isLoading;
   bool get isSubmitting => _isSubmitting;
+  bool get requiresAuth => _requiresAuth;
   String? get errorMessage => _errorMessage;
   TimelineFilter get timelineFilter => _timelineFilter;
   String get catalogQuery => _catalogQuery;
@@ -119,6 +122,45 @@ class CatSocialProvider extends ChangeNotifier {
     return null;
   }
 
+  void clearSession() {
+    if (isDemo) return;
+    _catalogCats = [];
+    _posts = [];
+    _notifications = [];
+    _errorMessage = null;
+    _requiresAuth = false;
+    _isLoading = false;
+    notifyListeners();
+  }
+
+  bool _isUnauthorizedError(Object error) {
+    if (error is DioException) {
+      if (error.response?.statusCode == 401) return true;
+      final msg = error.response?.data is Map
+          ? (error.response?.data['message']?.toString() ?? '')
+          : '';
+      if (msg.toLowerCase().contains('unauthenticated')) return true;
+    }
+    final text = error.toString().toLowerCase();
+    return text.contains('401') || text.contains('unauthenticated');
+  }
+
+  String _friendlyError(Object error) {
+    if (error is DioException) {
+      final data = error.response?.data;
+      if (data is Map && data['message'] != null) {
+        final msg = data['message'].toString().trim();
+        if (msg.isNotEmpty) return msg;
+      }
+      if (error.type == DioExceptionType.connectionError ||
+          error.type == DioExceptionType.connectionTimeout ||
+          error.type == DioExceptionType.receiveTimeout) {
+        return 'Server belum terhubung. Periksa koneksi lalu coba lagi.';
+      }
+    }
+    return 'Data komunitas belum dapat dimuat. Silakan coba lagi.';
+  }
+
   Future<void> loadInitialData({bool refresh = false}) async {
     if (isDemo) {
       notifyListeners();
@@ -127,23 +169,37 @@ class CatSocialProvider extends ChangeNotifier {
     if (_isLoading && !refresh) return;
 
     _isLoading = true;
+    _requiresAuth = false;
     _errorMessage = null;
     notifyListeners();
 
     try {
+      final catalogFuture = _service.getCatalog();
+      final postsFuture = _service.getPosts(filter: _timelineFilter);
+      final notificationsFuture = _service
+          .getNotifications()
+          .catchError((_) => const <SocialNotificationModel>[]);
+
       final results = await Future.wait([
-        _service.getCatalog(),
-        _service.getPosts(filter: _timelineFilter),
-        _service.getNotifications(),
+        catalogFuture,
+        postsFuture,
+        notificationsFuture,
       ]);
       _catalogCats = results[0] as List<SocialCatalogCatModel>;
       _posts = results[1] as List<SocialPostModel>;
       _notifications = results[2] as List<SocialNotificationModel>;
+      _requiresAuth = false;
+      _errorMessage = null;
       _isLoading = false;
       notifyListeners();
     } catch (e) {
       _isLoading = false;
-      _errorMessage = e.toString();
+      if (_isUnauthorizedError(e)) {
+        _requiresAuth = true;
+        _errorMessage = null;
+      } else {
+        _errorMessage = _friendlyError(e);
+      }
       notifyListeners();
     }
   }
@@ -154,9 +210,16 @@ class CatSocialProvider extends ChangeNotifier {
     if (!isDemo) {
       try {
         _posts = await _service.getPosts(filter: filter);
+        _requiresAuth = false;
+        _errorMessage = null;
         notifyListeners();
       } catch (e) {
-        _errorMessage = e.toString();
+        if (_isUnauthorizedError(e)) {
+          _requiresAuth = true;
+          _errorMessage = null;
+        } else {
+          _errorMessage = _friendlyError(e);
+        }
         notifyListeners();
       }
     }

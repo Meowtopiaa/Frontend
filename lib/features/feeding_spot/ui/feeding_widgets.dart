@@ -1,14 +1,19 @@
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart' hide Path;
+import 'package:provider/provider.dart';
 
 import '../../../core/theme/meow_style.dart';
-import '../../../core/widgets/cinematic_card.dart';
+import '../../../core/widgets/feature_shortcuts.dart';
 import '../../../core/widgets/loading_indicator.dart';
 import '../../../core/widgets/meow_widgets.dart';
 import '../data/feeding_spot_model.dart';
+import '../logic/feeding_spot_provider.dart';
 
 class SpotPhoto extends StatelessWidget {
   const SpotPhoto(
@@ -16,29 +21,37 @@ class SpotPhoto extends StatelessWidget {
     super.key,
     required this.isDemo,
     this.height = 190,
+    this.width,
+    this.radius = 18,
   });
   final FeedingSpotModel spot;
   final bool isDemo;
   final double height;
+  final double? width;
+  final double radius;
   @override
   Widget build(BuildContext context) {
+    final resolvedWidth = width ?? double.infinity;
+    final cacheW = width != null ? (width! * 2.5).round().clamp(160, 720) : 720;
     final fallback = Container(
       height: height,
-      color: MeowStyle.lilac,
+      width: resolvedWidth,
+      color: const Color(0xFFF3EBE1),
       alignment: Alignment.center,
-      child: const Icon(
-        Icons.cottage_outlined,
-        size: 48,
-        color: MeowStyle.orangeDark,
+      child: Icon(
+        Icons.pets_rounded,
+        size: height < 110 ? 28 : 44,
+        color: const Color(0xFFB58C6A),
       ),
     );
     return ClipRRect(
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(radius),
       child: isDemo
           ? Image.asset(
               spot.imageAsset,
               height: height,
-              width: double.infinity,
+              width: resolvedWidth,
+              cacheWidth: cacheW,
               fit: BoxFit.cover,
             )
           : spot.imageUrl == null
@@ -46,14 +59,15 @@ class SpotPhoto extends StatelessWidget {
           : Image.network(
               spot.imageUrl!,
               height: height,
-              width: double.infinity,
+              width: resolvedWidth,
+              cacheWidth: cacheW,
               fit: BoxFit.cover,
               loadingBuilder: (context, child, loadingProgress) {
                 if (loadingProgress == null) return child;
                 return SizedBox(
                   height: height,
-                  width: double.infinity,
-                  child: const LoadingIndicator(size: 88, compact: true),
+                  width: resolvedWidth,
+                  child: const LoadingIndicator(size: 64, compact: true),
                 );
               },
               errorBuilder: (_, __, ___) => fallback,
@@ -62,80 +76,134 @@ class SpotPhoto extends StatelessWidget {
   }
 }
 
-class FeedingSpotPreviewCard extends StatelessWidget {
-  const FeedingSpotPreviewCard({
+class SpotFoodStatusPill extends StatelessWidget {
+  const SpotFoodStatusPill({
     super.key,
     required this.spot,
-    required this.isDemo,
+    this.compact = false,
   });
 
   final FeedingSpotModel spot;
-  final bool isDemo;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
-    ImageProvider<Object>? cardImage;
-    if (isDemo) {
-      cardImage = AssetImage(spot.imageAsset);
-    } else if (spot.imageUrl != null) {
-      cardImage = NetworkImage(spot.imageUrl!);
-    }
+    final (IconData icon, Color bg, Color fg, String label) = !spot.isActive
+        ? (
+            Icons.pause_circle_rounded,
+            const Color(0xFFF0EBE4),
+            const Color(0xFF5C4B40),
+            'Tutup sementara',
+          )
+        : spot.isFresh
+        ? (
+            Icons.check_circle_rounded,
+            const Color(0xFFE9F5EC),
+            const Color(0xFF196A3B),
+            'Baru dikasih makan',
+          )
+        : spot.isMediumActivity
+        ? (
+            Icons.schedule_rounded,
+            const Color(0xFFFFF3DB),
+            const Color(0xFF965406),
+            compact ? 'Mungkin sedikit' : 'Tersedia, mungkin sedikit',
+          )
+        : (
+            Icons.error_rounded,
+            const Color(0xFFFDECEB),
+            const Color(0xFFB72823),
+            'Makanan kosong',
+          );
 
-    return CinematicCard(
-      image: cardImage,
-      imageOnLeft: true,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
-      onTap: () => context.push('/feeding/spot/${spot.id}'),
-      child: LayoutBuilder(
-      builder: (context, constraints) => Row(
+    return Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 10 : 11.5,
+        vertical: compact ? 5 : 6,
+      ),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          SizedBox(width: constraints.maxWidth * .25),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  spot.name,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    height: 1.4,
-                    fontWeight: FontWeight.w600,
-                    color: Colors.white,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  spot.lastFedSentence,
-                  style: const TextStyle(
-                    fontSize: 11,
-                    color: Color(0xFFCFD3DD),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  spot.distanceLabel != null
-                      ? '${spot.activityLabel} · ${spot.distanceLabel}'
-                      : spot.activityLabel,
-                  style: const TextStyle(
-                    fontSize: 11,
-                    color: MeowStyle.peach,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ],
+          Icon(icon, size: compact ? 14 : 15, color: fg),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: compact ? 11.5 : 12,
+                fontWeight: FontWeight.w600,
+                color: fg,
+                height: 1.15,
+              ),
             ),
-          ),
-          const SizedBox(width: 8),
-          const Icon(
-            Icons.chevron_right_rounded,
-            color: Colors.white70,
-            size: 20,
           ),
         ],
       ),
+    );
+  }
+}
+
+void openFullScreenSpotMap(
+  BuildContext context, {
+  String? selectedId,
+  bool Function(FeedingSpotModel)? filter,
+}) {
+  showDialog<void>(
+    context: context,
+    useSafeArea: false,
+    builder: (dialog) => Scaffold(
+      backgroundColor: const Color(0xFFFAF6F0),
+      appBar: AppBar(
+        backgroundColor: const Color(0xFFFAF6F0),
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        leadingWidth: 60,
+        titleSpacing: 12,
+        leading: Padding(
+          padding: const EdgeInsets.only(left: 20),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: MeowCircleButton(
+              tooltip: 'Tutup peta',
+              icon: Icons.close_rounded,
+              onTap: () => Navigator.pop(dialog),
+            ),
+          ),
+        ),
+        title: const Text(
+          'Peta Spot Makan',
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.3,
+            color: Color(0xFF231914),
+          ),
+        ),
+      ),
+      body: Consumer<FeedingSpotProvider>(
+        builder: (_, liveProvider, __) {
+          final visibleSpots = filter == null
+              ? liveProvider.spots
+              : liveProvider.spots.where(filter).toList();
+          return CampusSpotMap(
+            spots: visibleSpots,
+            selectedId: selectedId,
+            isDemo: liveProvider.isDemo,
+            isFullScreen: true,
+            heatmapPoints: liveProvider.heatmapPoints,
+            showHeatmap: liveProvider.showHeatmap,
+            onToggleHeatmap: liveProvider.toggleHeatmap,
+          );
+        },
+      ),
     ),
   );
-  }
 }
 
 class CampusSpotMap extends StatefulWidget {
@@ -148,7 +216,10 @@ class CampusSpotMap extends StatefulWidget {
     this.heatmapPoints = const [],
     this.showHeatmap = false,
     this.onToggleHeatmap,
+    this.onOpenFullScreen,
     this.simulateTileError = false,
+    this.height = 290,
+    this.borderRadius = 20,
   });
 
   final List<FeedingSpotModel> spots;
@@ -158,18 +229,28 @@ class CampusSpotMap extends StatefulWidget {
   final List<FeedingHeatmapPoint> heatmapPoints;
   final bool showHeatmap;
   final VoidCallback? onToggleHeatmap;
+  final VoidCallback? onOpenFullScreen;
   final bool simulateTileError;
+  final double height;
+  final double borderRadius;
 
   @override
   State<CampusSpotMap> createState() => _CampusSpotMapState();
 }
 
-class _CampusSpotMapState extends State<CampusSpotMap> {
+class _CampusSpotMapState extends State<CampusSpotMap>
+    with TickerProviderStateMixin {
   final MapController _mapController = MapController();
+  AnimationController? _moveController;
   static LatLng? _cachedUserLocation;
   LatLng? _userLocation;
   String? _selectedSpotId;
+  bool _showPopupCard = false;
+  String? _lastFocusedSpotId;
+  double _currentZoom = 15.6;
+  bool _mapReady = false;
   bool _isOutOfCampus = false;
+  bool _outOfCampusDismissed = false;
   bool _locating = false;
   bool _tileLoadFailed = false;
   bool _tileErrorDismissed = false;
@@ -179,9 +260,16 @@ class _CampusSpotMapState extends State<CampusSpotMap> {
   bool get _effectiveShowHeatmap => _localShowHeatmap ?? widget.showHeatmap;
 
   List<FeedingHeatmapPoint> get _effectiveHeatmapPoints {
+    if (widget.spots.isEmpty) return const [];
+    final visibleIds = {for (final s in widget.spots) s.id};
     if (widget.heatmapPoints.isNotEmpty) {
       return widget.heatmapPoints
-          .where((p) => p.latitude != 0.0 && p.longitude != 0.0)
+          .where(
+            (p) =>
+                p.latitude != 0.0 &&
+                p.longitude != 0.0 &&
+                visibleIds.contains(p.spotId),
+          )
           .toList();
     }
     return widget.spots
@@ -289,6 +377,7 @@ class _CampusSpotMapState extends State<CampusSpotMap> {
   void initState() {
     super.initState();
     _selectedSpotId = widget.selectedId;
+    _currentZoom = widget.isFullScreen ? 16.2 : 15.6;
     _tileLoadFailed = widget.simulateTileError;
     if (_cachedUserLocation != null) {
       _userLocation = _cachedUserLocation;
@@ -298,10 +387,29 @@ class _CampusSpotMapState extends State<CampusSpotMap> {
   }
 
   @override
+  void dispose() {
+    _moveController?.dispose();
+    super.dispose();
+  }
+
+  @override
   void didUpdateWidget(covariant CampusSpotMap oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.selectedId != oldWidget.selectedId && widget.selectedId != null) {
       _selectedSpotId = widget.selectedId;
+      _showPopupCard = false;
+    }
+    if (_selectedSpotId != null && _findValidSpot(_selectedSpotId) == null) {
+      _selectedSpotId = null;
+      _showPopupCard = false;
+    }
+    if (widget.selectedId != null && _mapReady && _lastFocusedSpotId != widget.selectedId) {
+      final target = _findValidSpot(widget.selectedId);
+      if (target != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _focusSpot(target);
+        });
+      }
     }
     if (widget.showHeatmap != oldWidget.showHeatmap) {
       _localShowHeatmap = null;
@@ -310,6 +418,106 @@ class _CampusSpotMapState extends State<CampusSpotMap> {
       _tileLoadFailed = widget.simulateTileError;
       if (!widget.simulateTileError) _tileErrorDismissed = false;
     }
+  }
+
+  FeedingSpotModel? _findValidSpot(String? id) {
+    if (id == null) return null;
+    for (final s in widget.spots) {
+      if (s.id == id && s.latitude != 0.0 && s.longitude != 0.0) return s;
+    }
+    return null;
+  }
+
+  double get _selectedZoom => widget.isFullScreen ? 18.0 : 17.5;
+
+  static double _metersPerPixel(double latitude, double zoom) =>
+      156543.03392 * math.cos(latitude * math.pi / 180) / math.pow(2, zoom);
+
+  LatLng _offsetForPopup(LatLng target, double zoom) {
+    final mapHeight = widget.isFullScreen
+        ? MediaQuery.sizeOf(context).height
+        : widget.height;
+    // Shift camera south so the marker stays centered above the bottom info card.
+    final shiftPx = (mapHeight * 0.24).clamp(40.0, 68.0);
+    final deltaLat = (shiftPx * _metersPerPixel(target.latitude, zoom)) / 111320.0;
+    return LatLng(target.latitude - deltaLat, target.longitude);
+  }
+
+  void _cancelMapAnimation() {
+    _moveController?.stop();
+    _moveController?.dispose();
+    _moveController = null;
+  }
+
+  void _animateMapMove(
+    LatLng dest,
+    double destZoom, {
+    Duration duration = const Duration(milliseconds: 420),
+  }) {
+    if (!_mapReady || !mounted) return;
+    _cancelMapAnimation();
+    final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (reduceMotion) {
+      _mapController.move(dest, destZoom);
+      return;
+    }
+    final camera = _mapController.camera;
+    final latTween = Tween<double>(begin: camera.center.latitude, end: dest.latitude);
+    final lngTween = Tween<double>(begin: camera.center.longitude, end: dest.longitude);
+    final zoomTween = Tween<double>(begin: camera.zoom, end: destZoom);
+    final controller = AnimationController(duration: duration, vsync: this);
+    final curve = CurvedAnimation(parent: controller, curve: Curves.easeInOutCubic);
+    _moveController = controller;
+    controller.addListener(() {
+      if (!mounted) return;
+      _mapController.move(
+        LatLng(latTween.evaluate(curve), lngTween.evaluate(curve)),
+        zoomTween.evaluate(curve),
+      );
+    });
+    controller.addStatusListener((status) {
+      if (status == AnimationStatus.completed || status == AnimationStatus.dismissed) {
+        if (_moveController == controller) _moveController = null;
+        controller.dispose();
+      }
+    });
+    controller.forward();
+  }
+
+  void _focusSpot(FeedingSpotModel spot, {bool withPopupOffset = false}) {
+    _lastFocusedSpotId = spot.id;
+    final raw = LatLng(spot.latitude, spot.longitude);
+    final target = withPopupOffset ? _offsetForPopup(raw, _selectedZoom) : raw;
+    _animateMapMove(target, _selectedZoom);
+  }
+
+  List<_SpotCluster> _clusterSpots(List<FeedingSpotModel> spots, double zoom) {
+    if (spots.length <= 6 || zoom >= 16.6) {
+      return [for (final s in spots) _SpotCluster([s])];
+    }
+    final thresholdMeters = 44.0 * _metersPerPixel(campusCenter.latitude, zoom);
+    final clusters = <_SpotCluster>[];
+    for (final spot in spots) {
+      _SpotCluster? match;
+      for (final cluster in clusters) {
+        final d = Geolocator.distanceBetween(
+          spot.latitude,
+          spot.longitude,
+          cluster.center.latitude,
+          cluster.center.longitude,
+        );
+        if (d <= thresholdMeters) {
+          match = cluster;
+          break;
+        }
+      }
+      if (match != null) {
+        match.spots.add(spot);
+      } else {
+        clusters.add(_SpotCluster([spot]));
+      }
+    }
+    return clusters;
   }
 
   void _handleToggleHeatmap() {
@@ -321,22 +529,24 @@ class _CampusSpotMapState extends State<CampusSpotMap> {
   }
 
   Color _heatmapFillColor(FeedingHeatmapPoint point) {
-    if (point.isLowActivity) return const Color(0x59DC2626);
-    if (point.isMediumActivity) return const Color(0x59F59E0B);
-    return const Color(0x5216A34A);
+    if (point.isLowActivity) return const Color(0x52D63A34);
+    if (point.isMediumActivity) return const Color(0x52D47E08);
+    return const Color(0x4D1F8248);
   }
 
   Color _heatmapBorderColor(FeedingHeatmapPoint point) {
-    if (point.isLowActivity) return const Color(0xB3DC2626);
-    if (point.isMediumActivity) return const Color(0xB3D97706);
-    return const Color(0xB315803D);
+    if (point.isLowActivity) return const Color(0xB3D63A34);
+    if (point.isMediumActivity) return const Color(0xB3D47E08);
+    return const Color(0xB31F8248);
   }
 
   Future<void> _checkUserLocation({bool moveToLocation = true}) async {
-    // 1. Gerakkan kamera secara INSTAN (0ms) jika posisi sudah ada di memori
     final immediatePos = _userLocation ?? _cachedUserLocation;
+    if (moveToLocation && _outOfCampusDismissed) {
+      setState(() => _outOfCampusDismissed = false);
+    }
     if (moveToLocation && immediatePos != null) {
-      _mapController.move(immediatePos, 17.0);
+      _animateMapMove(immediatePos, 17.0);
     }
 
     if (immediatePos == null) {
@@ -365,7 +575,7 @@ class _CampusSpotMapState extends State<CampusSpotMap> {
             _locating = false;
           });
           if (moveToLocation) {
-            _mapController.move(cached, 17.0);
+            _animateMapMove(cached, 17.0);
           }
         }
       }
@@ -389,7 +599,7 @@ class _CampusSpotMapState extends State<CampusSpotMap> {
         });
 
         if (moveToLocation && immediatePos == null) {
-          _mapController.move(userPos, 17.0);
+          _animateMapMove(userPos, 17.0);
         }
       }
     } catch (_) {
@@ -400,32 +610,77 @@ class _CampusSpotMapState extends State<CampusSpotMap> {
   @override
   Widget build(BuildContext context) {
     final validSpots = widget.spots.where((s) => s.latitude != 0.0 && s.longitude != 0.0).toList();
-    final activeSelectedId = _selectedSpotId ?? widget.selectedId;
+    final activeSelectedId = _selectedSpotId;
     final selectedSpot = activeSelectedId != null && validSpots.any((s) => s.id == activeSelectedId)
         ? validSpots.firstWhere((s) => s.id == activeSelectedId)
         : null;
     final center = selectedSpot != null
         ? LatLng(selectedSpot.latitude, selectedSpot.longitude)
         : campusCenter;
+    // Keep the selected marker unclustered and painted last so it stays on top.
+    final unselectedSpots = [
+      for (final spot in validSpots)
+        if (spot.id != activeSelectedId) spot,
+    ];
+    final clusters = _clusterSpots(unselectedSpots, _currentZoom);
 
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(widget.isFullScreen ? 0 : 18),
+    final radius = BorderRadius.circular(widget.isFullScreen ? 0 : widget.borderRadius);
+
+    return RepaintBoundary(
       child: Container(
-        height: widget.isFullScreen ? null : 290,
-        decoration: BoxDecoration(
-          color: MeowStyle.lavender,
-          border: widget.isFullScreen ? null : Border.all(color: MeowStyle.lilac),
-        ),
-        child: Stack(
+        decoration: widget.isFullScreen
+            ? null
+            : BoxDecoration(
+                borderRadius: radius,
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x0B231914),
+                    blurRadius: 12,
+                    offset: Offset(0, 4),
+                  ),
+                ],
+              ),
+        child: ClipRRect(
+          borderRadius: radius,
+          child: Container(
+            height: widget.isFullScreen ? null : widget.height,
+            color: const Color(0xFFF3EFE8),
+            foregroundDecoration: widget.isFullScreen
+                ? null
+                : BoxDecoration(
+                    borderRadius: radius,
+                    border: Border.all(color: const Color(0xFFE5DBD0)),
+                  ),
+            child: Stack(
           children: [
             FlutterMap(
               mapController: _mapController,
               options: MapOptions(
                 initialCenter: center,
-                initialZoom: widget.isFullScreen ? 16.5 : 15.6,
+                initialZoom: selectedSpot != null
+                    ? (widget.isFullScreen ? 16.4 : 15.9)
+                    : (widget.isFullScreen ? 16.2 : 15.6),
+                onMapReady: () {
+                  _mapReady = true;
+                  final target = _findValidSpot(activeSelectedId);
+                  if (target != null) _focusSpot(target);
+                },
+                onPositionChanged: (camera, hasGesture) {
+                  if (hasGesture) _cancelMapAnimation();
+                  final nextBucket = (camera.zoom * 2).floor() / 2;
+                  final prevBucket = (_currentZoom * 2).floor() / 2;
+                  if (nextBucket != prevBucket && validSpots.length > 6 && mounted) {
+                    setState(() => _currentZoom = camera.zoom);
+                  } else {
+                    _currentZoom = camera.zoom;
+                  }
+                },
                 onTap: (_, __) {
-                  if (_selectedSpotId != null) {
-                    setState(() => _selectedSpotId = null);
+                  if (_showPopupCard || (widget.selectedId == null && _selectedSpotId != null)) {
+                    setState(() {
+                      _showPopupCard = false;
+                      if (widget.selectedId == null) _selectedSpotId = null;
+                    });
                   }
                 },
                 interactionOptions: const InteractionOptions(
@@ -448,9 +703,7 @@ class _CampusSpotMapState extends State<CampusSpotMap> {
                       }
                     },
                   ),
-                // Area Luar Jangkauan Kampus (Diagonal Orange Hatch Lines + Grid Boundary sesuai acuan)
                 const _CampusBoundaryOverlay(boundary: telkomBoundary),
-                // Layer Heatmap Aktivitas Tercatat 14 Hari (MEOW-26)
                 if (_effectiveShowHeatmap && _effectiveHeatmapPoints.isNotEmpty)
                   CircleLayer(
                     circles: [
@@ -468,54 +721,13 @@ class _CampusSpotMapState extends State<CampusSpotMap> {
                 MarkerLayer(
                   markers: [
                     // Marker Spot Pakan
-                    for (final spot in validSpots)
-                      Marker(
-                        point: LatLng(spot.latitude, spot.longitude),
-                        width: 48,
-                        height: 48,
-                        child: Semantics(
-                          label: '${spot.name} - ${spot.locationName}',
-                          button: true,
-                          child: GestureDetector(
-                            onTap: () {
-                              setState(() => _selectedSpotId = spot.id);
-                              _mapController.move(
-                                LatLng(spot.latitude, spot.longitude),
-                                widget.isFullScreen ? 17.2 : 16.5,
-                              );
-                            },
-                            child: AnimatedContainer(
-                              duration: const Duration(milliseconds: 180),
-                              decoration: BoxDecoration(
-                                color: activeSelectedId == spot.id
-                                    ? MeowStyle.orange
-                                    : spot.isActive
-                                        ? MeowStyle.green
-                                        : const Color(0xFFD97706),
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: Colors.white,
-                                  width: activeSelectedId == spot.id ? 3.2 : 2.5,
-                                ),
-                                boxShadow: const [
-                                  BoxShadow(
-                                    color: Colors.black26,
-                                    blurRadius: 5,
-                                    offset: Offset(0, 2),
-                                  ),
-                                ],
-                              ),
-                              child: Icon(
-                                spot.isActive
-                                    ? Icons.pets_rounded
-                                    : Icons.pause_circle_outline_rounded,
-                                size: activeSelectedId == spot.id ? 24 : 21,
-                                color: Colors.white,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
+                    for (final cluster in clusters)
+                      if (cluster.spots.length > 1)
+                        _buildClusterMarker(cluster)
+                      else
+                        _buildSpotMarker(cluster.spots.first, isSelected: false),
+                    if (selectedSpot != null)
+                      _buildSpotMarker(selectedSpot, isSelected: true),
                     // Marker Posisi User Saat Ini
                     if (_userLocation != null)
                       Marker(
@@ -542,421 +754,337 @@ class _CampusSpotMapState extends State<CampusSpotMap> {
                 ),
               ],
             ),
-            // Header Tag Kampus & Legenda Status (MEOW-26)
-            Positioned(
-              top: 10,
-              left: 10,
-              right: 58,
-              child: Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  const MeowPill(
-                    'Area Telkom University',
-                    color: Colors.white,
-                    icon: Icons.school_outlined,
+            if (_effectiveShowHeatmap ||
+                (_isOutOfCampus && !_outOfCampusDismissed) ||
+                (_tileLoadFailed && !_tileErrorDismissed))
+              Positioned(
+                top: 10,
+                left: 10,
+                right: 58,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: widget.isFullScreen ? 260 : widget.height - 20,
                   ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.94),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: const Row(
+                  child: SingleChildScrollView(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.pets_rounded, size: 12, color: MeowStyle.green),
-                        SizedBox(width: 4),
-                        Text(
-                          'Aktif',
-                          style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: MeowStyle.green),
-                        ),
-                        SizedBox(width: 8),
-                        Icon(Icons.pause_circle_outline_rounded, size: 12, color: Color(0xFFD97706)),
-                        SizedBox(width: 4),
-                        Text(
-                          'Sementara Tutup',
-                          style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: Color(0xFFD97706)),
-                        ),
+                        if (_effectiveShowHeatmap)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.96),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(color: const Color(0xFFE6DBD0)),
+                            ),
+                            child: const Wrap(
+                              spacing: 10,
+                              runSpacing: 4,
+                              children: [
+                                _LegendDot(
+                                  color: Color(0xFF1F8248),
+                                  label: 'Baru dikasih makan',
+                                ),
+                                _LegendDot(
+                                  color: Color(0xFFD47E08),
+                                  label: 'Tersedia, mungkin sedikit',
+                                ),
+                                _LegendDot(
+                                  color: Color(0xFFD63A34),
+                                  label: 'Makanan kosong',
+                                ),
+                              ],
+                            ),
+                          ),
+                        if (_isOutOfCampus && !_outOfCampusDismissed) ...[
+                          if (_effectiveShowHeatmap) const SizedBox(height: 6),
+                          Container(
+                            padding: const EdgeInsets.fromLTRB(9, 5, 4, 5),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFFF3F2),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: const Color(0xFFF4C7C3)),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.location_off_outlined,
+                                  color: Color(0xFFB72823),
+                                  size: 14,
+                                ),
+                                const SizedBox(width: 6),
+                                const Flexible(
+                                  child: Text(
+                                    'Di luar area Telkom University',
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: Color(0xFFB72823),
+                                    ),
+                                  ),
+                                ),
+                                SizedBox(
+                                  width: 24,
+                                  height: 24,
+                                  child: IconButton(
+                                    padding: EdgeInsets.zero,
+                                    tooltip: 'Tutup info lokasi',
+                                    icon: const Icon(
+                                      Icons.close_rounded,
+                                      size: 14,
+                                      color: Color(0xFFB72823),
+                                    ),
+                                    onPressed: () => setState(
+                                      () => _outOfCampusDismissed = true,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                        if (_tileLoadFailed && !_tileErrorDismissed) ...[
+                          if (_effectiveShowHeatmap ||
+                              (_isOutOfCampus && !_outOfCampusDismissed))
+                            const SizedBox(height: 6),
+                          Semantics(
+                            liveRegion: true,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 7,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFFFFBEB),
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(color: const Color(0xFFF6D37B)),
+                              ),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Padding(
+                                    padding: EdgeInsets.only(top: 1),
+                                    child: Icon(
+                                      Icons.wifi_off_rounded,
+                                      color: Color(0xFF965406),
+                                      size: 16,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        const Text(
+                                          'Peta gagal dimuat atau tidak ada koneksi. Daftar spot tetap dapat digunakan.',
+                                          style: TextStyle(
+                                            fontSize: 10.5,
+                                            fontWeight: FontWeight.w600,
+                                            color: Color(0xFF7C4605),
+                                            height: 1.35,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 3),
+                                        GestureDetector(
+                                          onTap: () => setState(() {
+                                            _tileLoadFailed = false;
+                                            _tileLayerGeneration++;
+                                          }),
+                                          child: const Text(
+                                            'Muat ulang peta',
+                                            style: TextStyle(
+                                              fontSize: 10.5,
+                                              fontWeight: FontWeight.w700,
+                                              color: MeowStyle.orangeDark,
+                                              decoration:
+                                                  TextDecoration.underline,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  SizedBox(
+                                    width: 24,
+                                    height: 24,
+                                    child: IconButton(
+                                      padding: EdgeInsets.zero,
+                                      tooltip: 'Tutup peringatan peta',
+                                      icon: const Icon(
+                                        Icons.close_rounded,
+                                        size: 15,
+                                        color: Color(0xFF7C4605),
+                                      ),
+                                      onPressed: () => setState(
+                                        () => _tileErrorDismissed = true,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
-                  if (_effectiveShowHeatmap)
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.94),
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: MeowStyle.peach),
-                      ),
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.circle, size: 9, color: Color(0xFF16A34A)),
-                          SizedBox(width: 3),
-                          Text(
-                            '≤3j',
-                            style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: MeowStyle.ink),
-                          ),
-                          SizedBox(width: 6),
-                          Icon(Icons.circle, size: 9, color: Color(0xFFD97706)),
-                          SizedBox(width: 3),
-                          Text(
-                            '3–6j',
-                            style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: MeowStyle.ink),
-                          ),
-                          SizedBox(width: 6),
-                          Icon(Icons.circle, size: 9, color: Color(0xFFDC2626)),
-                          SizedBox(width: 3),
-                          Text(
-                            '>6j',
-                            style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: MeowStyle.ink),
-                          ),
-                        ],
-                      ),
-                    ),
-                ],
+                ),
               ),
-            ),
-            // Tombol Kontrol Kanan Atas: Center ke Kampus, Focus ke Lokasi Saya, & Toggle Heatmap 14h
             Positioned(
               top: 10,
               right: 10,
               child: Column(
                 children: [
-                  // Tombol Fokus ke Lokasi Saya (GPS Auto-Focus)
-                  CircleAvatar(
-                    radius: 20,
-                    backgroundColor: Colors.white,
-                    child: IconButton(
-                      padding: EdgeInsets.zero,
-                      tooltip: 'Fokus ke lokasi saya',
-                      onPressed: _locating ? null : () => _checkUserLocation(moveToLocation: true),
-                      icon: _locating
-                          ? const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(
-                              Icons.my_location_rounded,
-                              size: 20,
-                              color: Color(0xFF2563EB),
-                            ),
-                    ),
+                  _MapCircleControl(
+                    tooltip: 'Fokus ke lokasi saya',
+                    onTap: _locating
+                        ? null
+                        : () => _checkUserLocation(moveToLocation: true),
+                    child: _locating
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(
+                            Icons.my_location_rounded,
+                            size: 19,
+                            color: Color(0xFF231914),
+                          ),
                   ),
                   const SizedBox(height: 8),
-                  // Tombol Reset ke Pusat Kampus Telkom
-                  CircleAvatar(
-                    radius: 20,
-                    backgroundColor: Colors.white,
-                    child: IconButton(
-                      padding: EdgeInsets.zero,
-                      tooltip: 'Pusat Kampus Telkom',
-                      onPressed: () => _mapController.move(campusCenter, 16.0),
-                      icon: const Icon(
-                        Icons.refresh_rounded,
-                        size: 20,
-                        color: Color(0xFF475569),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  // Tombol Toggle Layer Heatmap 14 Hari (MEOW-26)
-                  CircleAvatar(
-                    radius: 20,
-                    backgroundColor:
+                  _MapCircleControl(
+                    tooltip: _effectiveShowHeatmap
+                        ? 'Sembunyikan heatmap 24 jam'
+                        : 'Tampilkan heatmap 24 jam',
+                    background:
                         _effectiveShowHeatmap ? MeowStyle.orange : Colors.white,
-                    child: IconButton(
-                      padding: EdgeInsets.zero,
-                      tooltip: _effectiveShowHeatmap
-                          ? 'Sembunyikan heatmap 24 jam'
-                          : 'Tampilkan heatmap 24 jam',
-                      onPressed: _handleToggleHeatmap,
-                      icon: Icon(
-                        Icons.local_fire_department_rounded,
-                        size: 20,
-                        color: _effectiveShowHeatmap
-                            ? Colors.white
-                            : const Color(0xFF475569),
-                      ),
+                    onTap: _handleToggleHeatmap,
+                    child: Icon(
+                      _effectiveShowHeatmap
+                          ? Icons.layers_rounded
+                          : Icons.layers_outlined,
+                      size: 19,
+                      color: _effectiveShowHeatmap
+                          ? Colors.white
+                          : const Color(0xFF231914),
                     ),
                   ),
+                  if (widget.onOpenFullScreen != null) ...[
+                    const SizedBox(height: 8),
+                    _MapCircleControl(
+                      tooltip: 'Layar penuh',
+                      onTap: widget.onOpenFullScreen,
+                      child: const Icon(
+                        Icons.fullscreen_rounded,
+                        size: 19,
+                        color: Color(0xFF231914),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
-            // Banner Offline / Gagal Memuat Tile Peta (MEOW-26)
-            if (_tileLoadFailed && !_tileErrorDismissed)
-              Positioned(
-                top: _isOutOfCampus ? 104 : 64,
-                left: 10,
-                right: 58,
-                child: Semantics(
-                  liveRegion: true,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFFFBEB),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: const Color(0xFFFCD34D)),
-                      boxShadow: const [
-                        BoxShadow(
-                          color: Colors.black12,
-                          blurRadius: 4,
-                          offset: Offset(0, 2),
-                        ),
-                      ],
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Padding(
-                          padding: EdgeInsets.only(top: 1),
-                          child: Icon(
-                            Icons.wifi_off_rounded,
-                            color: Color(0xFFB45309),
-                            size: 18,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Text(
-                                'Peta gagal dimuat atau tidak ada koneksi. Daftar spot tetap dapat digunakan.',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
-                                  color: Color(0xFF92400E),
-                                  height: 1.35,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              GestureDetector(
-                                onTap: () => setState(() {
-                                  _tileLoadFailed = false;
-                                  _tileLayerGeneration++;
-                                }),
-                                child: const Text(
-                                  'Muat ulang peta',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w700,
-                                    color: MeowStyle.orangeDark,
-                                    decoration: TextDecoration.underline,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        SizedBox(
-                          width: 24,
-                          height: 24,
-                          child: IconButton(
-                            padding: EdgeInsets.zero,
-                            tooltip: 'Tutup peringatan peta',
-                            icon: const Icon(
-                              Icons.close_rounded,
-                              size: 16,
-                              color: Color(0xFF92400E),
-                            ),
-                            onPressed: () =>
-                                setState(() => _tileErrorDismissed = true),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            // Banner Peringatan Luar Jangkauan
-            if (_isOutOfCampus)
-              Positioned(
-                top: 52,
-                left: 10,
-                right: 10,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFFF1F0),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: const Color(0xFFFFA39E)),
-                    boxShadow: const [
-                      BoxShadow(color: Colors.black12, blurRadius: 4, offset: Offset(0, 2)),
-                    ],
-                  ),
-                  child: const Row(
-                    children: [
-                      Icon(Icons.warning_amber_rounded, color: Color(0xFFCF1322), size: 20),
-                      SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'Anda berada di luar jangkauan wilayah Telkom University!',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            color: Color(0xFFCF1322),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
             // Kartu Ringkas Spot saat Marker Diketuk (MEOW-26) atau Atribusi Bawah
-            if (selectedSpot != null)
+            if (selectedSpot != null && _showPopupCard)
               Positioned(
-                bottom: 10,
-                left: 10,
-                right: 10,
+                bottom: 8,
+                left: 8,
+                right: 8,
                 child: Container(
-                  padding: const EdgeInsets.all(12),
+                  padding: const EdgeInsets.fromLTRB(12, 9, 6, 9),
                   decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.97),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: MeowStyle.lilac),
+                    color: Colors.white.withValues(alpha: 0.98),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: const Color(0xFFEAE0D5)),
                     boxShadow: const [
                       BoxShadow(
-                        color: Colors.black26,
-                        blurRadius: 10,
+                        color: Color(0x22231914),
+                        blurRadius: 12,
                         offset: Offset(0, 4),
                       ),
                     ],
                   ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  selectedSpot.name,
-                                  style: const TextStyle(
-                                    fontSize: 13.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: MeowStyle.ink,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  selectedSpot.locationNumber != null
-                                      ? '${selectedSpot.locationNumber}. ${selectedSpot.locationName} (${selectedSpot.code})'
-                                      : '${selectedSpot.locationName} (${selectedSpot.code})',
-                                  style: const TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600,
-                                    color: MeowStyle.brown,
-                                  ),
-                                ),
-                              ],
+                      Expanded(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              selectedSpot.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF231914),
+                              ),
                             ),
-                          ),
-                          MeowPill(
-                            selectedSpot.isActive ? 'Spot aktif' : 'Sementara ditutup',
-                            color: selectedSpot.isActive
-                                ? const Color(0xFFDCFCE7)
-                                : const Color(0xFFFEF3C7),
-                            foreground: selectedSpot.isActive
-                                ? MeowStyle.green
-                                : const Color(0xFFB45309),
-                            icon: selectedSpot.isActive
-                                ? Icons.check_circle_rounded
-                                : Icons.pause_circle_outline_rounded,
-                          ),
-                          const SizedBox(width: 4),
-                          SizedBox(
-                            width: 26,
-                            height: 26,
-                            child: IconButton(
-                              padding: EdgeInsets.zero,
-                              tooltip: 'Tutup kartu lokasi',
-                              icon: const Icon(Icons.close_rounded, size: 17),
-                              onPressed: () => setState(() => _selectedSpotId = null),
+                            const SizedBox(height: 5),
+                            SpotFoodStatusPill(
+                              spot: selectedSpot,
+                              compact: true,
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                      if (!selectedSpot.isActive &&
-                          selectedSpot.statusReason != null &&
-                          selectedSpot.statusReason!.trim().isNotEmpty) ...[
-                        const SizedBox(height: 5),
-                        Text(
-                          'Alasan: ${selectedSpot.statusReason}',
-                          style: const TextStyle(
-                            fontSize: 11,
-                            color: Color(0xFFB45309),
-                            fontWeight: FontWeight.w500,
+                      if (widget.selectedId != selectedSpot.id) ...[
+                        const SizedBox(width: 8),
+                        FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: MeowStyle.orange,
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 7,
+                            ),
+                            minimumSize: const Size(0, 34),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            shape: const StadiumBorder(),
+                          ),
+                          onPressed: () {
+                            if (widget.isFullScreen) {
+                              Navigator.pop(context);
+                            }
+                            context.push('/feeding/spot/${selectedSpot.id}');
+                          },
+                          child: const Text(
+                            'Detail',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
                       ],
-                      const SizedBox(height: 6),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  selectedSpot.lastFedSentence,
-                                  style: const TextStyle(
-                                    fontSize: 11,
-                                    color: MeowStyle.orangeDark,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                                if (selectedSpot.hasPendingReview)
-                                  const Text(
-                                    'Ada pengajuan menunggu verifikasi',
-                                    style: TextStyle(
-                                      fontSize: 10.5,
-                                      color: Color(0xFFD97706),
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                if (selectedSpot.isStale)
-                                  const Text(
-                                    'Data agregat perlu disegarkan',
-                                    style: TextStyle(
-                                      fontSize: 10,
-                                      color: MeowStyle.brown,
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                          if (widget.selectedId != selectedSpot.id)
-                            FilledButton.tonalIcon(
-                              style: FilledButton.styleFrom(
-                                backgroundColor: MeowStyle.orange,
-                                foregroundColor: Colors.white,
-                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                                minimumSize: Size.zero,
-                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                              ),
-                              onPressed: () {
-                                if (widget.isFullScreen) {
-                                  Navigator.pop(context);
-                                }
-                                context.push('/feeding/spot/${selectedSpot.id}');
-                              },
-                              icon: const Icon(Icons.arrow_forward_rounded, size: 14),
-                              label: const Text(
-                                'Lihat detail',
-                                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
-                              ),
-                            ),
-                        ],
+                      const SizedBox(width: 2),
+                      IconButton(
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(
+                          minWidth: 34,
+                          minHeight: 34,
+                        ),
+                        tooltip: 'Tutup kartu lokasi',
+                        icon: const Icon(
+                          Icons.close_rounded,
+                          size: 18,
+                          color: Color(0xFF6D5A4E),
+                        ),
+                        onPressed: () => setState(() {
+                          _showPopupCard = false;
+                          if (widget.selectedId == null) _selectedSpotId = null;
+                        }),
                       ),
                     ],
                   ),
@@ -966,42 +1094,193 @@ class _CampusSpotMapState extends State<CampusSpotMap> {
               Positioned(
                 bottom: 10,
                 left: 10,
-                right: 10,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.9),
-                        borderRadius: BorderRadius.circular(6),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 4.5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.94),
+                    borderRadius: BorderRadius.circular(999),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Color(0x14231914),
+                        blurRadius: 6,
+                        offset: Offset(0, 2),
                       ),
-                      child: const Text(
-                        '© OpenStreetMap',
-                        style: TextStyle(fontSize: 9.5, color: MeowStyle.brown),
+                    ],
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.place_rounded,
+                        size: 11,
+                        color: Color(0xFF231914),
                       ),
-                    ),
-                    Flexible(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.9),
-                          borderRadius: BorderRadius.circular(8),
+                      SizedBox(width: 3),
+                      Text(
+                        'OpenStreetMap',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF4A3A30),
                         ),
-                        child: const Text(
-                          'Ketuk marker untuk melihat info lokasi',
-                          style: TextStyle(fontSize: 10, fontWeight: FontWeight.w500, color: MeowStyle.brown),
-                          overflow: TextOverflow.ellipsis,
-                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
           ],
         ),
+          ),
+        ),
       ),
     );
+  }
+
+  Marker _buildSpotMarker(FeedingSpotModel spot, {required bool isSelected}) {
+    return Marker(
+      key: ValueKey('spot-marker-${spot.id}'),
+      point: LatLng(spot.latitude, spot.longitude),
+      width: isSelected ? 68 : 44,
+      height: isSelected ? 68 : 44,
+      child: Semantics(
+        label: '${spot.name} - ${spot.locationName}',
+        selected: isSelected,
+        button: true,
+        child: GestureDetector(
+          onTap: () {
+            setState(() {
+              _selectedSpotId = spot.id;
+              _showPopupCard = true;
+            });
+            if (_mapReady) _focusSpot(spot, withPopupOffset: true);
+          },
+          child: Center(
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              width: isSelected ? 64 : 34,
+              height: isSelected ? 64 : 34,
+              decoration: isSelected
+                  ? const BoxDecoration(
+                      color: Color(0x3AF97316),
+                      shape: BoxShape.circle,
+                    )
+                  : null,
+              alignment: Alignment.center,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOutCubic,
+                width: isSelected ? 50 : 34,
+                height: isSelected ? 50 : 34,
+                decoration: BoxDecoration(
+                  color: isSelected
+                      ? MeowStyle.orange
+                      : !spot.isActive
+                      ? const Color(0xFF8C857D)
+                      : spot.isFresh
+                      ? const Color(0xFF1F8248)
+                      : spot.isMediumActivity
+                      ? const Color(0xFFD47E08)
+                      : const Color(0xFFD63A34),
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: Colors.white,
+                    width: isSelected ? 3.2 : 2.2,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: isSelected
+                          ? const Color(0x529D4300)
+                          : const Color(0x2B231914),
+                      blurRadius: isSelected ? 12 : 5,
+                      offset: Offset(0, isSelected ? 4 : 2),
+                    ),
+                  ],
+                ),
+                child: Icon(
+                  spot.isActive
+                      ? Icons.pets_rounded
+                      : Icons.pause_circle_outline_rounded,
+                  size: isSelected ? 26 : 16,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Marker _buildClusterMarker(_SpotCluster cluster) {
+    final hasEmpty = cluster.spots.any((s) => s.isActive && s.hasLowActivity);
+    final hasMedium = cluster.spots.any((s) => s.isActive && s.isMediumActivity);
+    final color = hasEmpty
+        ? const Color(0xFFD63A34)
+        : hasMedium
+        ? const Color(0xFFD47E08)
+        : const Color(0xFF1F8248);
+    return Marker(
+      key: ValueKey('spot-cluster-${cluster.spots.first.id}'),
+      point: cluster.center,
+      width: 48,
+      height: 48,
+      child: Semantics(
+        label: '${cluster.spots.length} spot berdekatan',
+        button: true,
+        child: GestureDetector(
+          onTap: () => _animateMapMove(
+            cluster.center,
+            (_currentZoom + 1.5).clamp(16.0, 17.5),
+          ),
+          child: Center(
+            child: Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: color,
+                shape: BoxShape.circle,
+                border: Border.all(color: Colors.white, width: 2.8),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x33231914),
+                    blurRadius: 8,
+                    offset: Offset(0, 3),
+                  ),
+                ],
+              ),
+              alignment: Alignment.center,
+              child: Text(
+                '${cluster.spots.length}',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SpotCluster {
+  _SpotCluster(this.spots);
+  final List<FeedingSpotModel> spots;
+
+  LatLng get center {
+    var lat = 0.0;
+    var lng = 0.0;
+    for (final s in spots) {
+      lat += s.latitude;
+      lng += s.longitude;
+    }
+    return LatLng(lat / spots.length, lng / spots.length);
   }
 }
 
@@ -1020,25 +1299,10 @@ class _CampusBoundaryOverlay extends StatelessWidget {
         }(),
     ];
 
-    // Titik-titik garis grid vertikal berdasarkan bujur (longitude) seperti di gambar acuan
-    const gridLongitudes = <double>[
-      107.6240,
-      107.6285,
-      107.6330,
-      107.6375,
-    ];
-    final gridXs = <double>[
-      for (final lon in gridLongitudes)
-        camera.latLngToScreenPoint(LatLng(-6.9732, lon)).x,
-    ];
-
     return IgnorePointer(
       child: SizedBox.expand(
         child: CustomPaint(
-          painter: _CampusBoundaryPainter(
-            campusOffsets: offsets,
-            gridXs: gridXs,
-          ),
+          painter: _CampusBoundaryPainter(campusOffsets: offsets),
         ),
       ),
     );
@@ -1046,20 +1310,15 @@ class _CampusBoundaryOverlay extends StatelessWidget {
 }
 
 class _CampusBoundaryPainter extends CustomPainter {
-  const _CampusBoundaryPainter({
-    required this.campusOffsets,
-    required this.gridXs,
-  });
+  const _CampusBoundaryPainter({required this.campusOffsets});
 
   final List<Offset> campusOffsets;
-  final List<double> gridXs;
 
   @override
   void paint(Canvas canvas, Size size) {
     if (campusOffsets.length < 3) return;
 
     final screenRect = Offset.zero & size;
-    final screenPath = Path()..addRect(screenRect);
 
     final campusPath = Path()..moveTo(campusOffsets.first.dx, campusOffsets.first.dy);
     for (int i = 1; i < campusOffsets.length; i++) {
@@ -1067,71 +1326,105 @@ class _CampusBoundaryPainter extends CustomPainter {
     }
     campusPath.close();
 
-    // 1. Area Luar Kampus (No-Go Zone): Tint Oranye + Garis-Garis Diagonal Oranye + Grid Vertikal
-    final outsidePath = Path.combine(PathOperation.difference, screenPath, campusPath);
+    // 1. Area Luar Kampus (No-Go Zone): pakai evenOdd clip (jauh lebih ringan dibanding Path.combine)
+    final outsidePath = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRect(screenRect)
+      ..addPath(campusPath, Offset.zero);
 
     canvas.save();
     canvas.clipPath(outsidePath);
 
-    // Latar belakang oranye lembut di luar jangkauan
-    final outsideFill = Paint()
-      ..color = const Color(0x28FF8C00)
-      ..style = PaintingStyle.fill;
-    canvas.drawRect(screenRect, outsideFill);
-
-    // Garis-garis miring (diagonal hatch lines) berwarna oranye di luar batas kampus
-    final hatchPaint = Paint()
-      ..color = const Color(0x88FF6D00)
-      ..strokeWidth = 1.5
-      ..style = PaintingStyle.stroke;
-
-    const double step = 16.0;
-    final double maxExtent = size.width + size.height;
-    for (double d = -size.height; d < maxExtent; d += step) {
-      canvas.drawLine(
-        Offset(d, size.height),
-        Offset(d + size.height, 0),
-        hatchPaint,
-      );
-    }
-
-    // Garis grid vertikal putih seperti pada contoh gambar referensi
-    final gridPaint = Paint()
-      ..color = const Color(0xBBFFFFFF)
-      ..strokeWidth = 1.4
-      ..style = PaintingStyle.stroke;
-    for (final x in gridXs) {
-      if (x >= 0 && x <= size.width) {
-        canvas.drawLine(Offset(x, 0), Offset(x, size.height), gridPaint);
-      }
-    }
+    // Veil lembut di luar batas kampus agar peta tetap bersih & cepat dirender
+    canvas.drawRect(
+      screenRect,
+      Paint()
+        ..color = const Color(0x1F6B5B4D)
+        ..style = PaintingStyle.fill,
+    );
 
     canvas.restore();
 
-    // 2. Area Dalam Kampus: Sedikit tint ungu/biru bersih seperti gambar acuan
-    final insideFill = Paint()
-      ..color = const Color(0x186366F1)
-      ..style = PaintingStyle.fill;
-    canvas.drawPath(campusPath, insideFill);
-
-    // 3. Garis Batas Perimeter Telkom University (Double Stroke: Putih di dalam + Hitam/Slate tegas di luar)
-    final innerWhiteStroke = Paint()
-      ..color = Colors.white
-      ..strokeWidth = 4.5
-      ..strokeJoin = StrokeJoin.round
-      ..style = PaintingStyle.stroke;
-    canvas.drawPath(campusPath, innerWhiteStroke);
-
-    final outerDarkStroke = Paint()
-      ..color = const Color(0xFF1E293B)
-      ..strokeWidth = 2.2
-      ..strokeJoin = StrokeJoin.round
-      ..style = PaintingStyle.stroke;
-    canvas.drawPath(campusPath, outerDarkStroke);
+    // Garis batas perimeter Telkom University (double stroke bersih)
+    canvas.drawPath(
+      campusPath,
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.92)
+        ..strokeWidth = 4.0
+        ..strokeJoin = StrokeJoin.round
+        ..style = PaintingStyle.stroke,
+    );
+    canvas.drawPath(
+      campusPath,
+      Paint()
+        ..color = const Color(0xFF231914)
+        ..strokeWidth = 1.9
+        ..strokeJoin = StrokeJoin.round
+        ..style = PaintingStyle.stroke,
+    );
   }
 
   @override
-  bool shouldRepaint(covariant _CampusBoundaryPainter oldDelegate) => true;
+  bool shouldRepaint(covariant _CampusBoundaryPainter oldDelegate) =>
+      !listEquals(campusOffsets, oldDelegate.campusOffsets);
+}
+
+class _LegendDot extends StatelessWidget {
+  const _LegendDot({required this.color, required this.label});
+
+  final Color color;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(Icons.circle, size: 8.5, color: color),
+        const SizedBox(width: 4),
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: 10.5,
+            fontWeight: FontWeight.w600,
+            color: MeowStyle.ink,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _MapCircleControl extends StatelessWidget {
+  const _MapCircleControl({
+    required this.tooltip,
+    required this.onTap,
+    required this.child,
+    this.background = Colors.white,
+  });
+
+  final String tooltip;
+  final VoidCallback? onTap;
+  final Widget child;
+  final Color background;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: background,
+        shape: const CircleBorder(),
+        elevation: 2,
+        shadowColor: const Color(0x24231914),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: SizedBox(width: 38, height: 38, child: Center(child: child)),
+        ),
+      ),
+    );
+  }
 }
 
 class FeedingMessage extends StatelessWidget {
@@ -1143,7 +1436,11 @@ class FeedingMessage extends StatelessWidget {
   Widget build(BuildContext context) => GlassCard(
     child: Column(
       children: [
-        const IconBubble(Icons.info_outline_rounded),
+        const FeatureArtwork.custom(
+          icon: Icons.info_rounded,
+          color: MeowStyle.orange,
+          size: 42,
+        ),
         const SizedBox(height: 12),
         Text(
           message,
