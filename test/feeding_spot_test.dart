@@ -15,10 +15,14 @@ import 'package:meowtopia/core/widgets/page_transition_overlay.dart';
 import 'package:meowtopia/core/widgets/walking_cat_loader.dart';
 import 'package:meowtopia/features/feeding_spot/data/feeding_session.dart';
 import 'package:meowtopia/features/feeding_spot/data/feeding_spot_model.dart';
+import 'package:meowtopia/features/feeding_spot/data/feeding_spot_service.dart';
 import 'package:meowtopia/features/feeding_spot/feeding_spot_actions.dart';
 import 'package:meowtopia/features/feeding_spot/logic/feeding_spot_provider.dart';
 import 'package:meowtopia/features/feeding_spot/ui/feeding_spot_detail_page.dart';
+import 'package:meowtopia/features/feeding_spot/ui/feeding_spot_list_page.dart';
+import 'package:meowtopia/features/feeding_spot/ui/feeding_submission_page.dart';
 import 'package:meowtopia/features/feeding_spot/ui/feeding_widgets.dart';
+import 'package:meowtopia/features/feeding_spot/ui/record_feeding_page.dart';
 import 'package:meowtopia/features/feeding_spot/ui/scan_spot_page.dart';
 
 void main() {
@@ -235,6 +239,8 @@ void main() {
       );
       await tester.pump();
 
+      expect(find.byTooltip('Akun saya'), findsNothing);
+      expect(find.byTooltip('Pusat Kampus Telkom'), findsNothing);
       expect(find.text('Kucing di spot ini'), findsOneWidget);
       expect(find.text('3 kucing'), findsOneWidget);
       expect(find.text('Oyen'), findsOneWidget);
@@ -644,13 +650,13 @@ void main() {
           ),
           findsOneWidget,
         );
-        expect(find.text('≤3j'), findsNothing);
+        expect(find.text('Baru dikasih makan'), findsNothing);
 
         await tester.tap(find.byTooltip('Tampilkan heatmap 24 jam'));
         await tester.pump();
-        expect(find.text('≤3j'), findsOneWidget);
-        expect(find.text('3–6j'), findsOneWidget);
-        expect(find.text('>6j'), findsOneWidget);
+        expect(find.text('Baru dikasih makan'), findsOneWidget);
+        expect(find.text('Tersedia, mungkin sedikit'), findsOneWidget);
+        expect(find.text('Makanan kosong'), findsOneWidget);
 
         await tester.tap(find.byTooltip('Tutup peringatan peta'));
         await tester.pump();
@@ -660,6 +666,79 @@ void main() {
           ),
           findsNothing,
         );
+      },
+    );
+
+    testWidgets(
+      'CampusSpotMap dengan selectedId tidak memblokir peta awal, popup bisa ditutup, dan mengelompokkan banyak spot rapat',
+      (tester) async {
+        final provider = FeedingSpotProvider(isDemo: true);
+        final first = provider.spots.first;
+        final denseSpots = [
+          first,
+          for (var i = 0; i < 8; i++)
+            FeedingSpotModel(
+              id: 'dense-$i',
+              name: 'Spot Rapat $i',
+              code: 'SPOT-R-$i',
+              qrToken: 'MTP1.S.R$i',
+              locationName: 'Gedung $i',
+              latitude: -6.97320 + (i * 0.00001),
+              longitude: 107.63040 + (i * 0.00001),
+              status: 'active',
+              bowlCondition: 'empty',
+            ),
+        ];
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: CampusSpotMap(
+                spots: denseSpots,
+                selectedId: first.id,
+                isDemo: true,
+                simulateTileError: true,
+                height: 224,
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+
+        // Popup card stays closed initially even when selectedId is provided.
+        expect(find.byTooltip('Tutup kartu lokasi'), findsNothing);
+
+        // Dismiss the offline tile banner so it doesn't intercept the center marker tap.
+        await tester.tap(find.byTooltip('Tutup peringatan peta'));
+        await tester.pump();
+
+        // Tapping the selected marker opens the popup, and close dismisses it.
+        await tester.tap(find.byKey(ValueKey('spot-marker-${first.id}')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(find.byTooltip('Tutup kartu lokasi'), findsOneWidget);
+
+        await tester.tap(find.byTooltip('Tutup kartu lokasi'));
+        await tester.pump();
+        expect(find.byTooltip('Tutup kartu lokasi'), findsNothing);
+
+        // Dense spots when zoomed out (no selectedId) render a cluster badge.
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: CampusSpotMap(
+                key: UniqueKey(),
+                spots: denseSpots,
+                isDemo: true,
+                simulateTileError: true,
+                height: 244,
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(find.text('8'), findsOneWidget);
       },
     );
   });
@@ -792,4 +871,233 @@ void main() {
       },
     );
   });
+
+  group('Feeding Spot UI Audit Regressions', () {
+    testWidgets(
+      'FeedingSpotListPage menyaring marker peta saat filter aktif dan menampilkan empty state Favorit',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final provider = FeedingSpotProvider(isDemo: true);
+        await tester.pumpWidget(
+          ChangeNotifierProvider<FeedingSpotProvider>.value(
+            value: provider,
+            child: const MaterialApp(home: FeedingSpotListPage()),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+
+        final initialMap = tester.widget<CampusSpotMap>(
+          find.byType(CampusSpotMap),
+        );
+        expect(initialMap.spots.length, provider.spots.length);
+
+        await tester.tap(find.text('Makanan Kosong').first);
+        await tester.pump();
+        final filteredMap = tester.widget<CampusSpotMap>(
+          find.byType(CampusSpotMap),
+        );
+        expect(
+          filteredMap.spots.every((s) => s.isActive && s.hasLowActivity),
+          isTrue,
+        );
+        expect(filteredMap.spots.length, lessThan(provider.spots.length));
+
+        await tester.ensureVisible(find.text('Favorit'));
+        await tester.pump();
+        await tester.tap(find.text('Favorit'));
+        await tester.pump();
+        await tester.drag(find.byType(CustomScrollView), const Offset(0, -300));
+        await tester.pump();
+        expect(find.text('Belum ada spot favorit'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'FeedingSpotDetailPage menyembunyikan jargon Terverifikasi 24 jam dan menampilkan Terakhir diisi',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final provider = FeedingSpotProvider(isDemo: true);
+        final spot = provider.spots.first;
+        await tester.pumpWidget(
+          ChangeNotifierProvider<FeedingSpotProvider>.value(
+            value: provider,
+            child: MaterialApp(home: FeedingSpotDetailPage(spotId: spot.id)),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+
+        expect(find.text('Terverifikasi 24 jam'), findsNothing);
+        expect(find.textContaining('Terakhir diisi'), findsOneWidget);
+        expect(find.text(spot.description!), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'RecordFeedingPage menyesuaikan opsi takaran saat memilih Air Minum Bersih',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final provider = FeedingSpotProvider(isDemo: true);
+        final now = DateTime.now();
+        provider.session = FeedingSession(
+          id: 'sess-1',
+          spot: provider.spots.first,
+          startedAt: now,
+          expiresAt: now.add(const Duration(minutes: 15)),
+        );
+
+        await tester.pumpWidget(
+          ChangeNotifierProvider<FeedingSpotProvider>.value(
+            value: provider,
+            child: const MaterialApp(home: RecordFeedingPage()),
+          ),
+        );
+        await tester.pump();
+
+        await tester.drag(find.byType(ListView), const Offset(0, -400));
+        await tester.pump();
+        expect(find.text('1 genggam (~60 g)'), findsOneWidget);
+
+        await tester.tap(find.byType(DropdownButtonFormField<String>));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 250));
+        await tester.tap(find.text('Air Minum Bersih').last);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 250));
+
+        expect(find.text('Setengah mangkuk'), findsOneWidget);
+        expect(find.text('1 genggam (~60 g)'), findsNothing);
+        expect(provider.session?.quantity, '1 mangkuk');
+      },
+    );
+
+    testWidgets(
+      'FeedingSubmissionPage menyatukan status dan poin tanpa teks redudan untuk semua status',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final provider = FeedingSpotProvider(isDemo: true);
+        final pending = provider.history.firstWhere(
+          (h) => h.status == FeedingStatus.underReview,
+        );
+        final verified = provider.history.firstWhere(
+          (h) => h.status == FeedingStatus.verified,
+        );
+        final rejected = provider.history.firstWhere(
+          (h) => h.status == FeedingStatus.rejected,
+        );
+
+        await tester.pumpWidget(
+          ChangeNotifierProvider<FeedingSpotProvider>.value(
+            value: provider,
+            child: MaterialApp(
+              home: FeedingSubmissionPage(submissionId: pending.id),
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(find.text('Menunggu verifikasi poin'), findsNothing);
+        expect(find.textContaining('Estimasi +'), findsOneWidget);
+        await tester.tap(find.byType(WalkingCatSprite));
+        await tester.pump(const Duration(milliseconds: 200));
+
+        await tester.pumpWidget(
+          ChangeNotifierProvider<FeedingSpotProvider>.value(
+            value: provider,
+            child: MaterialApp(
+              home: FeedingSubmissionPage(submissionId: verified.id),
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(find.text('Terverifikasi'), findsOneWidget);
+
+        await tester.pumpWidget(
+          ChangeNotifierProvider<FeedingSpotProvider>.value(
+            value: provider,
+            child: MaterialApp(
+              home: FeedingSubmissionPage(submissionId: rejected.id),
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(find.text('Perlu diperiksa ulang'), findsOneWidget);
+        expect(find.text('Tidak ada poin'), findsOneWidget);
+      },
+    );
+
+    test(
+      'FeedingSpotProvider menyinkronkan favorit ke backend dan rollback saat gagal',
+      () async {
+        final fake = _FakeFavoriteService(initial: {'spot-a'});
+        final provider = FeedingSpotProvider(isDemo: false, service: fake);
+
+        await provider.fetchFavorites();
+        expect(provider.isFavorite('spot-a'), isTrue);
+
+        expect(await provider.toggleFavorite('spot-b'), isNull);
+        expect(provider.isFavorite('spot-b'), isTrue);
+        expect(fake.saved, contains('spot-b'));
+
+        expect(await provider.toggleFavorite('spot-a'), isNull);
+        expect(provider.isFavorite('spot-a'), isFalse);
+        expect(fake.saved, isNot(contains('spot-a')));
+
+        fake.failWithStatus = 401;
+        final err = await provider.toggleFavorite('spot-b');
+        expect(err, isNotNull);
+        expect(provider.isFavorite('spot-b'), isTrue);
+
+        await provider.fetchFavorites();
+        expect(provider.isFavorite('spot-b'), isFalse);
+      },
+    );
+  });
+}
+
+class _FakeFavoriteService extends FeedingSpotService {
+  _FakeFavoriteService({Set<String>? initial}) : saved = {...?initial};
+
+  final Set<String> saved;
+  int? failWithStatus;
+
+  void _maybeFail() {
+    if (failWithStatus != null) {
+      throw ApiException(message: 'Gagal', statusCode: failWithStatus);
+    }
+  }
+
+  @override
+  Future<List<String>> getFavoriteSpotIds() async {
+    _maybeFail();
+    return saved.toList();
+  }
+
+  @override
+  Future<void> addFavoriteSpot(String spotId) async {
+    _maybeFail();
+    saved.add(spotId);
+  }
+
+  @override
+  Future<void> removeFavoriteSpot(String spotId) async {
+    _maybeFail();
+    saved.remove(spotId);
+  }
 }

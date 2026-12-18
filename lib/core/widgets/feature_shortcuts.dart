@@ -55,16 +55,35 @@ class FeatureShortcuts extends StatelessWidget {
 }
 
 class FeatureArtwork extends StatelessWidget {
-  const FeatureArtwork({super.key, required this.feature, this.size = 58});
+  const FeatureArtwork({super.key, required AppFeature feature, this.size = 58})
+    : _feature = feature,
+      _icon = null,
+      _color = null;
 
-  final AppFeature feature;
+  const FeatureArtwork.custom({
+    super.key,
+    required IconData icon,
+    required Color color,
+    this.size = 58,
+  }) : _feature = null,
+       _icon = icon,
+       _color = color;
+
+  final AppFeature? _feature;
+  final IconData? _icon;
+  final Color? _color;
   final double size;
 
   @override
   Widget build(BuildContext context) {
-    final dark = Color.lerp(feature.color, MeowStyle.ink, .22)!;
-    final light = Color.lerp(feature.color, Colors.white, .38)!;
+    final icon = _feature?.icon ?? _icon!;
+    final color = _feature?.color ?? _color!;
+    final dark = Color.lerp(color, MeowStyle.ink, .22)!;
+    final light = Color.lerp(color, Colors.white, .38)!;
     final symbolSize = size * .57;
+    final scale = (size / 58).clamp(0.45, 1.2);
+    final edgeInset = 4 * scale;
+    final glossInset = 7 * scale;
 
     return SizedBox(
       width: size,
@@ -73,9 +92,9 @@ class FeatureArtwork extends StatelessWidget {
         clipBehavior: Clip.none,
         children: [
           Positioned(
-            left: 4,
-            right: 4,
-            bottom: -2,
+            left: edgeInset,
+            right: edgeInset,
+            bottom: -2 * scale,
             height: size * .38,
             child: DecoratedBox(
               decoration: BoxDecoration(
@@ -83,9 +102,9 @@ class FeatureArtwork extends StatelessWidget {
                 borderRadius: BorderRadius.circular(size * .3),
                 boxShadow: [
                   BoxShadow(
-                    color: feature.color.withValues(alpha: .22),
-                    blurRadius: 12,
-                    offset: const Offset(0, 5),
+                    color: color.withValues(alpha: .22),
+                    blurRadius: 12 * scale,
+                    offset: Offset(0, 5 * scale),
                   ),
                 ],
               ),
@@ -98,7 +117,7 @@ class FeatureArtwork extends StatelessWidget {
                 gradient: LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
-                  colors: [light, feature.color, dark],
+                  colors: [light, color, dark],
                   stops: const [0, .6, 1],
                 ),
                 border: Border.all(
@@ -109,9 +128,9 @@ class FeatureArtwork extends StatelessWidget {
             ),
           ),
           Positioned(
-            top: 3,
-            left: 7,
-            right: 7,
+            top: 3 * scale,
+            left: glossInset,
+            right: glossInset,
             height: size * .34,
             child: DecoratedBox(
               decoration: BoxDecoration(
@@ -139,22 +158,22 @@ class FeatureArtwork extends StatelessWidget {
                     const Offset(1, 2),
                   ])
                     Transform.translate(
-                      offset: offset,
+                      offset: offset * scale,
                       child: Icon(
-                        feature.icon,
+                        icon,
                         size: symbolSize,
                         color: dark.withValues(alpha: .5),
                       ),
                     ),
                   Icon(
-                    feature.icon,
+                    icon,
                     size: symbolSize,
                     color: Colors.white,
                     shadows: [
                       Shadow(
                         color: dark.withValues(alpha: .25),
-                        blurRadius: 6,
-                        offset: const Offset(0, 2),
+                        blurRadius: 6 * scale,
+                        offset: Offset(0, 2 * scale),
                       ),
                     ],
                   ),

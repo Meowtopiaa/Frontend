@@ -65,6 +65,11 @@ void main() {
     });
 
     testWidgets('CatDetailPage merender hero card, identitas, dan aksi cepat tanpa error', (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
       registerDefaultCatActions();
       final catProvider = CatProvider()
         ..setSelectedCat(
@@ -98,7 +103,11 @@ void main() {
 
       expect(find.text('Oyen'), findsOneWidget);
       expect(find.text('CAT001'), findsOneWidget);
-      expect(find.text('Sehat'), findsOneWidget);
+      expect(find.text('TULT'), findsOneWidget);
+      expect(find.textContaining('Tabby'), findsNothing);
+      expect(find.text('Sehat'), findsNothing);
+      expect(find.text('Kategori Usia'), findsOneWidget);
+      expect(find.byTooltip('Sukai kucing ini'), findsOneWidget);
       expect(find.text('Identitas Kucing'), findsOneWidget);
       expect(find.text('Jantan'), findsOneWidget);
       expect(find.text('Sudah steril'), findsOneWidget);

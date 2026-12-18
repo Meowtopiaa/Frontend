@@ -4,9 +4,11 @@ import 'package:provider/provider.dart';
 
 import '../../../core/theme/meow_style.dart';
 import '../../../core/utils/date_labels.dart';
+import '../../../core/widgets/cat_companion_widget.dart';
 import '../../../core/widgets/error_view.dart';
 import '../../../core/widgets/loading_indicator.dart';
 import '../../../core/widgets/meow_widgets.dart';
+import '../../auth/logic/auth_provider.dart';
 import '../data/cat_social_models.dart';
 import '../logic/cat_social_provider.dart';
 import 'social_widgets.dart';
@@ -21,15 +23,28 @@ class SocialHubPage extends StatefulWidget {
 class _SocialHubPageState extends State<SocialHubPage> {
   int _activeTab = 0; // 0: Timeline Feed, 1: Katalog Official
   final _searchController = TextEditingController();
+  String? _loadedUserId;
+  bool _initialized = false;
 
   @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        context.read<CatSocialProvider>().loadInitialData();
-      }
-    });
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final auth = context.watch<AuthProvider>();
+    final provider = context.read<CatSocialProvider>();
+    final userId = auth.user?.id;
+
+    if (!_initialized || userId != _loadedUserId) {
+      _initialized = true;
+      _loadedUserId = userId;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        if (provider.isDemo || auth.isAuthenticated) {
+          provider.loadInitialData(refresh: userId != null);
+        } else {
+          provider.clearSession();
+        }
+      });
+    }
   }
 
   @override
@@ -40,8 +55,11 @@ class _SocialHubPageState extends State<SocialHubPage> {
 
   @override
   Widget build(BuildContext context) {
+    final auth = context.watch<AuthProvider>();
     final provider = context.watch<CatSocialProvider>();
-    final unread = provider.unreadNotificationsCount;
+    final needsLogin =
+        !provider.isDemo && (!auth.isAuthenticated || provider.requiresAuth);
+    final unread = needsLogin ? 0 : provider.unreadNotificationsCount;
     final bottomPadding = MediaQuery.paddingOf(context).bottom;
 
     return MeowPage(
@@ -62,15 +80,6 @@ class _SocialHubPageState extends State<SocialHubPage> {
                   children: [
                     Row(
                       children: [
-                        IconButton.filledTonal(
-                          tooltip: 'Ke Beranda',
-                          style: IconButton.styleFrom(
-                            backgroundColor: Colors.white.withValues(alpha: .85),
-                          ),
-                          onPressed: () => context.go('/home'),
-                          icon: const Icon(Icons.arrow_back_rounded),
-                        ),
-                        const SizedBox(width: 10),
                         const Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -78,92 +87,116 @@ class _SocialHubPageState extends State<SocialHubPage> {
                               Text(
                                 'Komunitas Kucing',
                                 style: TextStyle(
-                                  fontSize: 21,
+                                  fontSize: 24,
                                   fontWeight: FontWeight.w800,
-                                  letterSpacing: -.6,
+                                  letterSpacing: -.7,
                                 ),
                               ),
+                              SizedBox(height: 2),
                               Text(
                                 'Timeline, Katalog Official & AI Overview',
-                                style: TextStyle(fontSize: 11, color: MeowStyle.brown),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: MeowStyle.brown,
+                                ),
                               ),
                             ],
                           ),
                         ),
-                        Stack(
-                          clipBehavior: Clip.none,
-                          children: [
-                            IconButton.filledTonal(
-                              tooltip: 'Notifikasi Interaksi',
-                              style: IconButton.styleFrom(
-                                backgroundColor: Colors.white.withValues(alpha: .9),
+                        if (!needsLogin)
+                          Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              IconButton.filledTonal(
+                                tooltip: 'Notifikasi Interaksi',
+                                style: IconButton.styleFrom(
+                                  backgroundColor:
+                                      Colors.white.withValues(alpha: .9),
+                                ),
+                                onPressed: () =>
+                                    context.push('/social/notifications'),
+                                icon: const Icon(
+                                  Icons.notifications_none_rounded,
+                                ),
                               ),
-                              onPressed: () => context.push('/social/notifications'),
-                              icon: const Icon(Icons.notifications_none_rounded),
-                            ),
-                            if (unread > 0)
-                              Positioned(
-                                top: 2,
-                                right: 2,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                                  decoration: const BoxDecoration(
-                                    color: MeowStyle.danger,
-                                    shape: BoxShape.circle,
-                                  ),
-                                  child: Text(
-                                    '$unread',
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.w700,
+                              if (unread > 0)
+                                Positioned(
+                                  top: 2,
+                                  right: 2,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 5,
+                                      vertical: 1,
+                                    ),
+                                    decoration: const BoxDecoration(
+                                      color: MeowStyle.danger,
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: Text(
+                                      '$unread',
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w700,
+                                      ),
                                     ),
                                   ),
                                 ),
-                              ),
-                          ],
-                        ),
+                            ],
+                          ),
                       ],
-                    ),
-                    const SizedBox(height: 14),
-
-                    // Segmented Tab Switcher (Clean text, no emojis)
-                    Container(
-                      padding: const EdgeInsets.all(4),
-                      decoration: BoxDecoration(
-                        color: MeowStyle.lilac,
-                        borderRadius: BorderRadius.circular(30),
-                      ),
-                      child: Row(
-                        children: [
-                          _segmentButton(index: 0, label: 'Timeline Feed'),
-                          _segmentButton(index: 1, label: 'Katalog Official'),
-                        ],
-                      ),
                     ),
                     const SizedBox(height: 16),
 
-                    if (provider.isLoading)
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 40),
-                        child: LoadingIndicator(message: 'Memuat komunitas...'),
+                    if (needsLogin)
+                      CatEmptyState(
+                        title: 'Masuk untuk bergabung di Komunitas',
+                        subtitle:
+                            'Lihat linimasa foto kucing kampus, baca ringkasan karakter, dan bagikan momenmu bersama teman kampus.',
+                        actionLabel: 'Masuk ke akun',
+                        onAction: () => context.push('/login'),
                       )
-                    else if (provider.errorMessage != null &&
-                        provider.visiblePosts.isEmpty &&
-                        provider.filteredCatalogCats.isEmpty)
-                      ErrorView(
-                        message: provider.errorMessage!,
-                        onRetry: () => provider.loadInitialData(refresh: true),
-                      )
-                    else if (_activeTab == 0)
-                      ..._buildTimelineBody(provider)
-                    else
-                      ..._buildCatalogBody(provider),
+                    else ...[
+                      // Segmented Tab Switcher (Clean text, no emojis)
+                      Container(
+                        padding: const EdgeInsets.all(4),
+                        decoration: BoxDecoration(
+                          color: MeowStyle.lilac,
+                          borderRadius: BorderRadius.circular(30),
+                        ),
+                        child: Row(
+                          children: [
+                            _segmentButton(index: 0, label: 'Timeline Feed'),
+                            _segmentButton(index: 1, label: 'Katalog Official'),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+
+                      if (provider.isLoading)
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 40),
+                          child: LoadingIndicator(
+                            message: 'Memuat komunitas...',
+                          ),
+                        )
+                      else if (provider.errorMessage != null &&
+                          provider.visiblePosts.isEmpty &&
+                          provider.filteredCatalogCats.isEmpty)
+                        ErrorView(
+                          message: provider.errorMessage!,
+                          onRetry: () => provider.loadInitialData(refresh: true),
+                        )
+                      else if (_activeTab == 0)
+                        ..._buildTimelineBody(provider)
+                      else
+                        ..._buildCatalogBody(provider),
+                    ],
                   ],
                 ),
               ),
 
-              if (_activeTab == 0)
+              if (!needsLogin && _activeTab == 0)
                 Positioned(
                   left: fabLeft,
                   bottom: 92 + bottomPadding,
@@ -439,7 +472,7 @@ class _TimelinePostCard extends StatelessWidget {
                     borderRadius: BorderRadius.circular(30),
                     onTap: onOpenCat,
                     child: MeowPill(
-                      '${post.catName} →',
+                      post.catName!,
                       color: const Color(0xFFE5F8F5),
                       foreground: MeowStyle.green,
                     ),

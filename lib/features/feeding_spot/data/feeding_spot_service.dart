@@ -150,6 +150,21 @@ class FeedingSpotService {
     return const [];
   }
 
+  Future<List<String>> getFavoriteSpotIds() async {
+    final response = await _client.get('/feeding/favorites');
+    final body = response.data;
+    final list = body is Map ? _extractList(body['data']) : _extractList(body);
+    return list.map((e) => e.toString()).where((id) => id.isNotEmpty).toList();
+  }
+
+  Future<void> addFavoriteSpot(String spotId) async {
+    await _client.post('/feeding/spots/$spotId/favorite');
+  }
+
+  Future<void> removeFavoriteSpot(String spotId) async {
+    await _client.delete('/feeding/spots/$spotId/favorite');
+  }
+
   Future<List<FeedingSubmission>> getMyActivities(
     Map<String, FeedingSpotModel> spotsById,
   ) async {

@@ -1,18 +1,30 @@
-import 'dart:ui' as ui;
-
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/theme/meow_style.dart';
+import '../../core/widgets/location_guard_sheet.dart';
 
 class MainNavigationShell extends StatelessWidget {
-  const MainNavigationShell({super.key, required this.navigationShell});
+  const MainNavigationShell({
+    super.key,
+    required this.navigationShell,
+    this.currentPath,
+  });
 
   final StatefulNavigationShell navigationShell;
+  final String? currentPath;
+
+  static const _rootTabPaths = {
+    '/home',
+    '/social',
+    '/identify',
+    '/activity',
+    '/profile',
+  };
 
   static const _destinations = [
     (label: 'Beranda', icon: Icons.home_outlined),
-    (label: 'Jelajah', icon: Icons.grid_view_rounded),
+    (label: 'Komunitas', icon: Icons.forum_outlined),
     (label: 'Pindai', icon: Icons.qr_code_scanner_rounded),
     (label: 'Aktivitas', icon: Icons.history_rounded),
     (label: 'Profil', icon: Icons.person_outline_rounded),
@@ -21,16 +33,21 @@ class MainNavigationShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final branch = navigationShell.currentIndex;
-    final selected = branch < _destinations.length ? branch : 1;
+    final selected = branch < _destinations.length ? branch : 0;
+    final isRootTab = branch < _destinations.length &&
+        (currentPath == null || _rootTabPaths.contains(currentPath));
+    final showBottomBar =
+        isRootTab && MediaQuery.viewInsetsOf(context).bottom == 0;
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : const Duration(milliseconds: 520);
 
-    return Scaffold(
-      extendBody: true,
-      body: navigationShell,
-      bottomNavigationBar: MediaQuery.viewInsetsOf(context).bottom > 0
-          ? null
+    return LocationGuardHost(
+      child: Scaffold(
+        extendBody: showBottomBar,
+        body: navigationShell,
+        bottomNavigationBar: !showBottomBar
+            ? null
           : SafeArea(
               top: false,
               minimum: const EdgeInsets.fromLTRB(14, 0, 14, 12),
@@ -38,21 +55,20 @@ class MainNavigationShell extends StatelessWidget {
                 heightFactor: 1,
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 600),
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(30),
-                      boxShadow: [
-                        BoxShadow(
-                          color: MeowStyle.ink.withValues(alpha: .12),
-                          blurRadius: 20,
-                          offset: const Offset(0, 8),
-                        ),
-                      ],
-                    ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(30),
-                      child: BackdropFilter(
-                        filter: ui.ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+                  child: RepaintBoundary(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(30),
+                        boxShadow: [
+                          BoxShadow(
+                            color: MeowStyle.ink.withValues(alpha: .10),
+                            blurRadius: 14,
+                            offset: const Offset(0, 6),
+                          ),
+                        ],
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(30),
                         child: Container(
                           padding: const EdgeInsets.all(6),
                           decoration: BoxDecoration(
@@ -61,12 +77,12 @@ class MainNavigationShell extends StatelessWidget {
                               begin: Alignment.topLeft,
                               end: Alignment.bottomRight,
                               colors: [
-                                Colors.white.withValues(alpha: .78),
-                                MeowStyle.glassTint.withValues(alpha: .68),
+                                Colors.white.withValues(alpha: .94),
+                                MeowStyle.glassTint.withValues(alpha: .90),
                               ],
                             ),
                             border: Border.all(
-                              color: Colors.white.withValues(alpha: .86),
+                              color: Colors.white,
                               width: 1.2,
                             ),
                           ),
@@ -167,6 +183,7 @@ class MainNavigationShell extends StatelessWidget {
                 ),
               ),
             ),
+      ),
     );
   }
 

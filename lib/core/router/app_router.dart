@@ -42,13 +42,15 @@ class AppRouter {
       ...catRoutes,
       ...feedingFlowRoutes,
       StatefulShellRoute.indexedStack(
-        builder: (context, state, navigationShell) =>
-            MainNavigationShell(navigationShell: navigationShell),
+        builder: (context, state, navigationShell) => MainNavigationShell(
+          navigationShell: navigationShell,
+          currentPath: state.uri.path,
+        ),
         branches: [
           // The first five branches are the app-wide navigation destinations.
           StatefulShellBranch(routes: homeRoutes, observers: _buildObservers()),
           StatefulShellBranch(
-            routes: exploreRoutes,
+            routes: catSocialRoutes,
             observers: _buildObservers(),
           ),
           StatefulShellBranch(
@@ -80,7 +82,7 @@ class AppRouter {
             observers: _buildObservers(),
           ),
           StatefulShellBranch(
-            routes: catSocialRoutes,
+            routes: exploreRoutes,
             observers: _buildObservers(),
           ),
         ],

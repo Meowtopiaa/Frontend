@@ -385,17 +385,36 @@ class FeedingSpotModel {
 
   /// Status warna berbasis jeda waktu sejak feeding terverifikasi terakhir:
   /// <= 3 jam (hijau), > 3..6 jam (kuning), > 6 jam atau belum pernah (merah).
+  bool get isFresh {
+    if (lastFedAt == null) return false;
+    return DateTime.now().difference(lastFedAt!).inSeconds <= 3 * 3600;
+  }
+
+  bool get isMediumActivity {
+    if (lastFedAt == null) return false;
+    final sec = DateTime.now().difference(lastFedAt!).inSeconds;
+    return sec > 3 * 3600 && sec <= 6 * 3600;
+  }
+
   bool get hasLowActivity {
     if (lastFedAt == null) return true;
     return DateTime.now().difference(lastFedAt!).inSeconds > 6 * 3600;
   }
 
   String get activityLabel {
-    if (lastFedAt == null) return 'Butuh pakan (>6 jam)';
-    final elapsedSeconds = DateTime.now().difference(lastFedAt!).inSeconds;
-    if (elapsedSeconds <= 3 * 3600) return 'Baru diisi (≤3 jam)';
-    if (elapsedSeconds <= 6 * 3600) return 'Perlu dicek (>3 jam)';
-    return 'Butuh pakan (>6 jam)';
+    if (isFresh) return 'Baru dikasih makan';
+    if (isMediumActivity) return 'Tersedia, mungkin sedikit';
+    return 'Makanan kosong';
+  }
+
+  /// Ringkasan waktu singkat untuk tampilan kartu spot yang bersih.
+  String get lastFedShort {
+    if (lastFedAt == null) return 'Belum diisi';
+    final diff = DateTime.now().difference(lastFedAt!);
+    if (diff.inMinutes < 1) return 'Baru saja';
+    if (diff.inMinutes < 60) return '${diff.inMinutes} menit lalu';
+    if (diff.inHours < 24) return '${diff.inHours} jam lalu';
+    return '${diff.inDays} hari lalu';
   }
 
   /// AFS-02 & MEOW-25 requirement: Fallback "Belum ada catatan"
@@ -405,23 +424,23 @@ class FeedingSpotModel {
     }
     final diff = DateTime.now().difference(lastFedAt!);
     if (diff.inMinutes < 1) {
-      return 'Terakhir tercatat diberi makan baru saja';
+      return 'Terakhir diberi makan baru saja';
     }
     if (diff.inMinutes < 60) {
-      return 'Terakhir tercatat diberi makan ${diff.inMinutes} menit lalu';
+      return 'Terakhir diberi makan ${diff.inMinutes} menit lalu';
     }
     if (diff.inHours < 24) {
-      return 'Terakhir tercatat diberi makan ${diff.inHours} jam lalu';
+      return 'Terakhir diberi makan ${diff.inHours} jam lalu';
     }
-    return 'Terakhir tercatat diberi makan ${diff.inDays} hari lalu';
+    return 'Terakhir diberi makan ${diff.inDays} hari lalu';
   }
 
   String? get distanceLabel {
     if (distanceMeters == null) return null;
     if (distanceMeters! < 1000) {
-      return '${distanceMeters!.round()} m dari lokasimu';
+      return '${distanceMeters!.round()} m';
     }
-    return '${(distanceMeters! / 1000).toStringAsFixed(1)} km dari lokasimu';
+    return '${(distanceMeters! / 1000).toStringAsFixed(1)} km';
   }
 }
 
