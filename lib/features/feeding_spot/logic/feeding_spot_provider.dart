@@ -69,6 +69,15 @@ class FeedingSpotProvider extends ChangeNotifier {
 
   bool isFavorite(String id) => _favorites.contains(id);
 
+  void clearUserData() {
+    if (isDemo) return;
+    _history.clear();
+    _favorites.clear();
+    session = null;
+    _historyErrorMessage = null;
+    notifyListeners();
+  }
+
   int? _statusCodeOf(Object e) => e is DioException
       ? (e.error is ApiException
             ? (e.error as ApiException).statusCode
@@ -266,11 +275,10 @@ class FeedingSpotProvider extends ChangeNotifier {
         ..clear()
         ..addAll(merged);
     } catch (e) {
-      final statusCode = e is DioException
-          ? (e.error is ApiException
-                ? (e.error as ApiException).statusCode
-                : e.response?.statusCode)
-          : (e is ApiException ? e.statusCode : null);
+      final statusCode = _statusCodeOf(e);
+      if (statusCode == 401 && _history.isNotEmpty) {
+        _history.clear();
+      }
       if (!(silentAuthError && statusCode == 401)) {
         _historyErrorMessage = _extractErrorMessage(e);
       }

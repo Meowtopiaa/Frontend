@@ -13,11 +13,13 @@ import 'package:meowtopia/core/scanner/qr_parser.dart';
 import 'package:meowtopia/core/widgets/loading_indicator.dart';
 import 'package:meowtopia/core/widgets/page_transition_overlay.dart';
 import 'package:meowtopia/core/widgets/walking_cat_loader.dart';
+import 'package:meowtopia/features/auth/logic/auth_provider.dart';
 import 'package:meowtopia/features/feeding_spot/data/feeding_session.dart';
 import 'package:meowtopia/features/feeding_spot/data/feeding_spot_model.dart';
 import 'package:meowtopia/features/feeding_spot/data/feeding_spot_service.dart';
 import 'package:meowtopia/features/feeding_spot/feeding_spot_actions.dart';
 import 'package:meowtopia/features/feeding_spot/logic/feeding_spot_provider.dart';
+import 'package:meowtopia/features/feeding_spot/ui/feeding_history_page.dart';
 import 'package:meowtopia/features/feeding_spot/ui/feeding_spot_detail_page.dart';
 import 'package:meowtopia/features/feeding_spot/ui/feeding_spot_list_page.dart';
 import 'package:meowtopia/features/feeding_spot/ui/feeding_submission_page.dart';
@@ -1027,6 +1029,7 @@ void main() {
         );
         await tester.pump(const Duration(milliseconds: 300));
         expect(find.text('Terverifikasi'), findsOneWidget);
+        expect(find.byType(WalkingCatSprite), findsOneWidget);
 
         await tester.pumpWidget(
           ChangeNotifierProvider<FeedingSpotProvider>.value(
@@ -1039,6 +1042,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 300));
         expect(find.text('Perlu diperiksa ulang'), findsOneWidget);
         expect(find.text('Tidak ada poin'), findsOneWidget);
+        expect(find.byType(WalkingCatSprite), findsOneWidget);
       },
     );
 
@@ -1066,6 +1070,75 @@ void main() {
 
         await provider.fetchFavorites();
         expect(provider.isFavorite('spot-b'), isFalse);
+      },
+    );
+
+    test('FeedingSpotModel.fromJson menormalisasi image_url relatif dan mengabaikan string kosong', () {
+      final relative = FeedingSpotModel.fromJson({
+        'id': '01JSPOT0000000000000000001',
+        'code': 'SPOT-TULT-01',
+        'name': 'Spot TULT',
+        'latitude': -6.9693,
+        'longitude': 107.6282,
+        'image_url': '/api/v1/feeding/spots/01JSPOT0000000000000000001/photo',
+      });
+      expect(
+        relative.imageUrl,
+        endsWith('/api/v1/feeding/spots/01JSPOT0000000000000000001/photo'),
+      );
+      expect(relative.imageUrl, startsWith('http'));
+
+      final fallback = FeedingSpotModel.fromJson({
+        'id': '01JSPOT0000000000000000002',
+        'code': 'SPOT-GKU-01',
+        'name': 'Spot GKU',
+        'latitude': -6.973,
+        'longitude': 107.630,
+        'image_url': '   ',
+        'photo_url': '/storage/spots/gku.jpg',
+      });
+      expect(fallback.imageUrl, endsWith('/storage/spots/gku.jpg'));
+
+      final blank = FeedingSpotModel.fromJson({
+        'id': '01JSPOT0000000000000000003',
+        'code': 'SPOT-FIT-01',
+        'name': 'Spot FIT',
+        'latitude': -6.973,
+        'longitude': 107.632,
+        'image_url': ' ',
+        'photo_url': '',
+      });
+      expect(blank.imageUrl, isNull);
+    });
+
+    testWidgets(
+      'FeedingHistoryPage menampilkan gate login saat belum masuk dan clearUserData mengosongkan cache',
+      (tester) async {
+        final fake = _FakeFavoriteService(initial: {'spot-a'});
+        final provider = FeedingSpotProvider(isDemo: false, service: fake);
+        await provider.fetchFavorites();
+        expect(provider.isFavorite('spot-a'), isTrue);
+        provider.clearUserData();
+        expect(provider.isFavorite('spot-a'), isFalse);
+        expect(provider.history, isEmpty);
+
+        await tester.pumpWidget(
+          MultiProvider(
+            providers: [
+              ChangeNotifierProvider<AuthProvider>(
+                create: (_) => AuthProvider(),
+              ),
+              ChangeNotifierProvider<FeedingSpotProvider>.value(
+                value: provider,
+              ),
+            ],
+            child: const MaterialApp(home: FeedingHistoryPage()),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 300));
+
+        expect(find.text('Masuk untuk melihat riwayat'), findsOneWidget);
+        expect(find.text('Masuk ke akun'), findsOneWidget);
       },
     );
   });

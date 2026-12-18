@@ -281,6 +281,37 @@ class _FeedingSubmissionPageState extends State<FeedingSubmissionPage> {
                         ),
                     ],
                   ),
+                ] else if (item.evidence.isEmpty &&
+                    item.evidenceUrls.length > 1) ...[
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      for (final url in item.evidenceUrls.skip(1))
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(12),
+                            child: Image.network(
+                              url,
+                              width: 68,
+                              height: 58,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) => Container(
+                                width: 68,
+                                height: 58,
+                                color: const Color(0xFFF3EBE1),
+                                alignment: Alignment.center,
+                                child: const Icon(
+                                  Icons.photo_outlined,
+                                  size: 20,
+                                  color: Color(0xFFB58C6A),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
                 ],
                 SizedBox(height: hasPhoto ? 10 : 6),
                 _ReportLine(
@@ -307,7 +338,9 @@ class _FeedingSubmissionPageState extends State<FeedingSubmissionPage> {
                     icon: Icons.notes_rounded,
                     isLast: true,
                   ),
-                if (item.reason != null) ...[
+                if (rejected &&
+                    item.reason != null &&
+                    item.reason!.trim().isNotEmpty) ...[
                   const SizedBox(height: 12),
                   Container(
                     width: double.infinity,
@@ -633,32 +666,26 @@ class _SubmissionCatStageState extends State<_SubmissionCatStage>
                           tapT > 0 ? 1.0 + 0.06 * math.sin(2 * math.pi * tapT) : 1.0;
 
                       if (widget.status == FeedingStatus.verified) {
-                        return _buildIllustratedStage(
+                        return _buildMoodStage(
                           w: w,
                           t: t,
                           tapT: tapT,
                           hopY: hopY,
                           hopScaleX: hopScaleX,
                           hopScaleY: hopScaleY,
-                          asset: 'assets/images/cat_oren_happy.png',
-                          imgHeight: 100,
-                          bobAmp: 4.5,
-                          swayAmp: 0.025,
+                          mood: WalkingCatMood.happy,
                           celebratory: true,
                         );
                       }
                       if (widget.status == FeedingStatus.rejected) {
-                        return _buildIllustratedStage(
+                        return _buildMoodStage(
                           w: w,
                           t: t,
                           tapT: tapT,
                           hopY: hopY,
                           hopScaleX: hopScaleX,
                           hopScaleY: hopScaleY,
-                          asset: 'assets/images/cat_oren_sad.png',
-                          imgHeight: 94,
-                          bobAmp: 2.0,
-                          swayAmp: 0.035,
+                          mood: WalkingCatMood.sad,
                           celebratory: false,
                         );
                       }
@@ -832,23 +859,26 @@ class _SubmissionCatStageState extends State<_SubmissionCatStage>
     );
   }
 
-  Widget _buildIllustratedStage({
+  Widget _buildMoodStage({
     required double w,
     required double t,
     required double tapT,
     required double hopY,
     required double hopScaleX,
     required double hopScaleY,
-    required String asset,
-    required double imgHeight,
-    required double bobAmp,
-    required double swayAmp,
+    required WalkingCatMood mood,
     required bool celebratory,
   }) {
+    const catW = 136.0;
+    const catH = catW * 0.66;
+    const groundY = 92.0;
     final tau = t * 2 * math.pi;
-    final bob = -math.sin(tau).abs() * bobAmp;
-    final sway = math.sin(tau) * swayAmp;
-    const groundY = 94.0;
+    final happy = mood == WalkingCatMood.happy;
+    final bob = happy ? -math.sin(tau * 2).abs() * 3.5 : 0.0;
+    final headTilt = happy
+        ? -0.06 + math.sin(tau) * 0.03
+        : 0.13 + math.sin(tau) * 0.025;
+    final cycle = (t * (happy ? 1.5 : 0.7)) % 1.0;
 
     return Stack(
       clipBehavior: Clip.hardEdge,
@@ -860,33 +890,25 @@ class _SubmissionCatStageState extends State<_SubmissionCatStage>
               groundY: groundY,
               celebratory: celebratory,
               sparklePhase: t,
-              tapOrigin: Offset(w / 2, groundY - 68),
+              tapOrigin: Offset(w / 2 + 12, groundY - 62),
               tapT: tapT,
             ),
           ),
         ),
         Positioned(
-          left: (w - 64) / 2,
-          top: groundY - 2,
-          child: Container(
-            width: 64,
-            height: 10,
-            decoration: BoxDecoration(
-              color: const Color(0xFF4A2E1B).withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(999),
-            ),
-          ),
-        ),
-        Positioned.fill(
-          child: Align(
-            alignment: const Alignment(0, 0.72),
-            child: Transform(
-              alignment: Alignment.bottomCenter,
-              transform: Matrix4.identity()
-                ..translateByDouble(0.0, bob + hopY, 0.0, 1.0)
-                ..rotateZ(sway)
-                ..scaleByDouble(hopScaleX, hopScaleY, 1.0, 1.0),
-              child: Image.asset(asset, height: imgHeight, fit: BoxFit.contain),
+          left: (w - catW) / 2,
+          top: groundY - catH * 0.81 + bob + hopY,
+          child: Transform(
+            alignment: Alignment.bottomCenter,
+            transform: Matrix4.diagonal3Values(hopScaleX, hopScaleY, 1.0),
+            child: WalkingCatSprite(
+              cycleProgress: cycle,
+              width: catW,
+              showTrack: false,
+              strideScale: happy ? 0.42 : 0.0,
+              headTiltExtra: headTilt,
+              sniffDip: happy ? 0.0 : 0.18,
+              mood: mood,
             ),
           ),
         ),

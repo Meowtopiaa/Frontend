@@ -28,7 +28,6 @@ class _ScanQrPageState extends State<ScanQrPage> with WidgetsBindingObserver {
   bool _active = true;
   bool _torch = false;
   String? _error;
-  String? _detectedSpotToken;
   String? _lastFailedToken;
   DateTime? _lastFailedAt;
 
@@ -81,8 +80,38 @@ class _ScanQrPageState extends State<ScanQrPage> with WidgetsBindingObserver {
     setState(() {
       _cameraEnabled = true;
       _error = null;
-      _detectedSpotToken = null;
     });
+  }
+
+  bool _isLikelySpotCode(String token, QrPayload parsed) {
+    final upper = token.toUpperCase();
+    return parsed.kind == QrKind.spot ||
+        upper.startsWith('SPOT-') ||
+        upper.startsWith('SPOT:') ||
+        upper.startsWith('FS-');
+  }
+
+  Future<void> _openSpotScanner(String token, {bool stopCamera = true}) async {
+    _lastFailedToken = null;
+    _lastFailedAt = null;
+    setState(() {
+      _processing = true;
+      _error = null;
+    });
+    if (stopCamera && _cameraEnabled) await _controller.stop();
+    if (!mounted) return;
+    try {
+      await context.push(
+        '/feeding/scan?qr_token=${Uri.encodeQueryComponent(token)}',
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _processing = false);
+        if (_cameraEnabled && _active) {
+          _controller.start();
+        }
+      }
+    }
   }
 
   Future<void> _identify(String rawToken, {bool fromCamera = false}) async {
@@ -91,25 +120,14 @@ class _ScanQrPageState extends State<ScanQrPage> with WidgetsBindingObserver {
     if (fromCamera && _isInCooldown(token)) return;
 
     final parsed = parseQr(token);
-    if (parsed.kind == QrKind.spot ||
-        token.toUpperCase().startsWith('SPOT-') ||
-        token.toUpperCase().startsWith('SPOT:')) {
-      if (fromCamera) {
-        _lastFailedToken = token;
-        _lastFailedAt = DateTime.now();
-      }
-      setState(() {
-        _detectedSpotToken = token;
-        _error =
-            'QR ini milik spot pakan, bukan kalung kucing.';
-      });
+    if (_isLikelySpotCode(token, parsed)) {
+      await _openSpotScanner(token);
       return;
     }
 
     setState(() {
       _processing = true;
       _error = null;
-      _detectedSpotToken = null;
     });
     if (_cameraEnabled) await _controller.stop();
     if (!mounted) return;
@@ -131,15 +149,25 @@ class _ScanQrPageState extends State<ScanQrPage> with WidgetsBindingObserver {
       return;
     }
 
+    if (provider.errorCode == 'QR_WRONG_TYPE') {
+      await _openSpotScanner(token, stopCamera: false);
+      return;
+    }
+
     if (fromCamera) {
       _lastFailedToken = token;
       _lastFailedAt = DateTime.now();
     }
+    final errorMessage = switch (provider.errorCode) {
+      'UNAUTHENTICATED' =>
+        'Silakan masuk ke akun terlebih dahulu untuk memindai QR.',
+      'QR_INVALID' =>
+        'Kode QR atau kode manual tidak terdaftar. Periksa kembali kode kucing atau spot pakan.',
+      _ =>
+        provider.errorMessage ?? 'Kode belum dapat dikenali. Silakan coba lagi.',
+    };
     setState(() {
-      _detectedSpotToken = provider.errorCode == 'QR_WRONG_TYPE' ? token : null;
-      _error =
-          provider.errorMessage ??
-          'Kucing belum dapat dikenali. Silakan coba lagi.';
+      _error = errorMessage;
       _processing = false;
     });
     if (_cameraEnabled && _active) {
@@ -152,13 +180,13 @@ class _ScanQrPageState extends State<ScanQrPage> with WidgetsBindingObserver {
     final token = await showDialog<String>(
       context: context,
       builder: (dialog) => AlertDialog(
-        title: const Text('Masukkan Kode Kalung'),
+        title: const Text('Masukkan Kode Manual'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'Ketik kode yang tertera di kalung kucing.',
+              'Ketik kode yang tertera di kalung kucing atau spot pakan.',
               style: TextStyle(fontSize: 13, height: 1.45),
             ),
             const SizedBox(height: 12),
@@ -167,8 +195,8 @@ class _ScanQrPageState extends State<ScanQrPage> with WidgetsBindingObserver {
               autofocus: true,
               textCapitalization: TextCapitalization.characters,
               decoration: const InputDecoration(
-                labelText: 'Kode kalung',
-                hintText: 'Contoh: CAT-001',
+                labelText: 'Kode kucing atau spot',
+                hintText: 'Contoh: CAT001 atau SPOT-TULT-01',
               ),
               onSubmitted: (value) => Navigator.pop(dialog, value),
             ),
@@ -201,7 +229,7 @@ class _ScanQrPageState extends State<ScanQrPage> with WidgetsBindingObserver {
         padding: MeowPage.scrollPadding(context, top: 16, bottom: 28),
         children: [
           const Text(
-            'Pindai QR Kalung',
+            'Pindai QR',
             style: TextStyle(
               fontSize: 26,
               fontWeight: FontWeight.w800,
@@ -211,7 +239,7 @@ class _ScanQrPageState extends State<ScanQrPage> with WidgetsBindingObserver {
           ),
           const SizedBox(height: 4),
           const Text(
-            'Arahkan kamera ke QR di kalung untuk membuka profil kucing.',
+            'Arahkan kamera ke QR kalung kucing atau spot pakan.',
             style: TextStyle(fontSize: 13, color: MeowStyle.brown),
           ),
           const SizedBox(height: 18),
@@ -326,7 +354,7 @@ class _ScanQrPageState extends State<ScanQrPage> with WidgetsBindingObserver {
                       child: ColoredBox(
                         color: Colors.black54,
                         child: LoadingIndicator(
-                          message: 'Mengenali kucing',
+                          message: 'Memverifikasi kode',
                           onDark: true,
                           compact: true,
                           size: 124,
@@ -431,26 +459,6 @@ class _ScanQrPageState extends State<ScanQrPage> with WidgetsBindingObserver {
                         ),
                       ],
                     ),
-                    if (_detectedSpotToken != null) ...[
-                      const SizedBox(height: 10),
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: FilledButton.tonalIcon(
-                          style: FilledButton.styleFrom(
-                            backgroundColor: Colors.white,
-                            foregroundColor: MeowStyle.orangeDark,
-                          ),
-                          onPressed: () {
-                            final spotToken = _detectedSpotToken!;
-                            context.push(
-                              '/feeding/scan?qr_token=${Uri.encodeQueryComponent(spotToken)}',
-                            );
-                          },
-                          icon: const Icon(Icons.rice_bowl_rounded, size: 16),
-                          label: const Text('Buka di Pemindai Spot'),
-                        ),
-                      ),
-                    ],
                   ],
                 ),
               ),

@@ -592,7 +592,10 @@ class _ProfilePageState extends State<ProfilePage> {
                 onPressed: () async {
                   try {
                     await auth.logout();
-                    if (context.mounted) context.go('/home');
+                    if (context.mounted) {
+                      context.read<FeedingSpotProvider>().clearUserData();
+                      context.go('/home');
+                    }
                   } catch (_) {
                     if (context.mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(

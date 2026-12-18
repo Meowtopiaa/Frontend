@@ -8,6 +8,7 @@ import '../../../core/widgets/cat_companion_widget.dart';
 import '../../../core/widgets/feature_shortcuts.dart';
 import '../../../core/widgets/loading_indicator.dart';
 import '../../../core/widgets/meow_widgets.dart';
+import '../../auth/logic/auth_provider.dart';
 import '../data/feeding_session.dart';
 import '../logic/feeding_spot_provider.dart';
 import 'feeding_widgets.dart';
@@ -21,18 +22,49 @@ class FeedingHistoryPage extends StatefulWidget {
 
 class _FeedingHistoryPageState extends State<FeedingHistoryPage> {
   FeedingStatus? _filter;
+  String? _loadedUserId;
+  bool _initialized = false;
 
   @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) context.read<FeedingSpotProvider>().fetchMyActivities();
-    });
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final userId = context.watch<AuthProvider>().user?.id;
+    final provider = context.read<FeedingSpotProvider>();
+    if (!_initialized || userId != _loadedUserId) {
+      _initialized = true;
+      _loadedUserId = userId;
+      if (!provider.isDemo && userId != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) context.read<FeedingSpotProvider>().fetchMyActivities();
+        });
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final auth = context.watch<AuthProvider>();
     final provider = context.watch<FeedingSpotProvider>();
+    final locked = !provider.isDemo && !auth.isAuthenticated;
+
+    if (locked) {
+      return MeowPage(
+        title: 'Riwayat Spot Makan',
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Center(
+            child: CatEmptyState(
+              title: 'Masuk untuk melihat riwayat',
+              subtitle:
+                  'Riwayat pemberian makan dan poinmu tersimpan per akun.',
+              actionLabel: 'Masuk ke akun',
+              onAction: () => context.push('/login'),
+            ),
+          ),
+        ),
+      );
+    }
+
     final items = provider.history
         .where((item) => _filter == null || item.status == _filter)
         .toList();

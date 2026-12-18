@@ -1,7 +1,6 @@
 import 'package:go_router/go_router.dart';
 
 import 'ui/cat_detail_page.dart';
-import 'ui/cat_qr_page.dart';
 
 final List<RouteBase> catRoutes = [
   GoRoute(
@@ -9,13 +8,6 @@ final List<RouteBase> catRoutes = [
     builder: (context, state) {
       final id = state.pathParameters['id'] ?? '';
       return CatDetailPage(catId: id);
-    },
-  ),
-  GoRoute(
-    path: '/cats/qr/:token',
-    builder: (context, state) {
-      final token = state.pathParameters['token'] ?? '';
-      return CatQrPage(qrToken: token);
     },
   ),
 ];

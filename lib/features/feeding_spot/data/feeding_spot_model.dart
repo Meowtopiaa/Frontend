@@ -131,7 +131,7 @@ class SpotCatInfo {
       name: (json['name'] ?? 'Kucing Kampus').toString(),
       colorPattern: json['color_pattern']?.toString(),
       photoUrl: (rawPhoto != null && rawPhoto.isNotEmpty)
-          ? _resolveMediaUrl(rawPhoto)
+          ? resolveMediaUrl(rawPhoto)
           : null,
       photoAsset: json['photo_asset']?.toString(),
       gender: (json['gender'] ?? 'UNKNOWN').toString().toUpperCase(),
@@ -149,7 +149,7 @@ class SpotCatInfo {
     );
   }
 
-  static String _resolveMediaUrl(String raw) {
+  static String resolveMediaUrl(String raw) {
     if (raw.startsWith('http://') || raw.startsWith('https://')) {
       if (kIsWeb && raw.contains('10.0.2.2')) {
         return raw.replaceFirst('10.0.2.2', 'localhost');
@@ -314,6 +314,10 @@ class FeedingSpotModel {
         .map(SpotCatInfo.fromJson)
         .toList();
 
+    final rawImageUrl = json['image_url']?.toString().trim() ?? '';
+    final rawPhotoUrl = json['photo_url']?.toString().trim() ?? '';
+    final rawImage = rawImageUrl.isNotEmpty ? rawImageUrl : rawPhotoUrl;
+
     return FeedingSpotModel(
       id: (json['id'] ?? '').toString(),
       name: (json['name'] ?? '').toString(),
@@ -335,7 +339,9 @@ class FeedingSpotModel {
           0,
       verifiedCount14Days: (rawVerified14d as num?)?.toInt(),
       needScore: (aggregate?['need_score'] as num?)?.toDouble(),
-      imageUrl: json['image_url']?.toString() ?? json['photo_url']?.toString(),
+      imageUrl: rawImage.isNotEmpty
+          ? SpotCatInfo.resolveMediaUrl(rawImage)
+          : null,
       aggregateUpdatedAt: DateTime.tryParse(rawComputedAt),
       isStale: json['is_stale'] == true || aggregate?['is_stale'] == true,
       hasPendingReview: hasPending,
