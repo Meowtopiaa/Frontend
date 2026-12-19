@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/constants/app_constants.dart';
 import '../../../core/widgets/loading_indicator.dart';
+import '../data/adoption_enums.dart';
 import '../data/my_adoption_model.dart';
 import '../logic/adoption_provider.dart';
 import 'adoption_theme.dart';
@@ -38,18 +40,14 @@ class _MyCatsPageState extends State<MyCatsPage> {
 
     return Scaffold(
       backgroundColor: AdoptionTheme.pageBg,
-      appBar: AppBar(
-        backgroundColor: AdoptionTheme.pageBg,
-        elevation: 0,
-        surfaceTintColor: Colors.transparent,
-        title: const Text('Kucing saya', style: AdoptionTheme.titleStyle),
+      appBar: AdoptionAppBar(
+        title: 'Kucing saya',
         actions: [
-          IconButton(
-            icon: const Icon(Icons.receipt_long_outlined, size: 22),
+          AdoptionAppBarAction(
+            icon: Icons.receipt_long_rounded,
             tooltip: 'Riwayat pengajuan kelayakan',
             onPressed: () => _showApplicationsSheet(context, provider),
           ),
-          const SizedBox(width: 4),
         ],
       ),
       // Gagal memuat ditampilkan sebagai error, bukan sebagai daftar kosong.
@@ -65,13 +63,28 @@ class _MyCatsPageState extends State<MyCatsPage> {
                   onRefresh: _reload,
                   child: AdoptionPageBody(
                     children: [
-                      const AdoptionHeader(
-                        overline: 'Adopsi saya',
+                      const AdoptionHeroCard(
                         title: 'Kucing saya',
-                        subtitle:
-                            'Kucing yang sedang kamu rawat dan laporan kondisinya.',
-                        icon: Icons.favorite_rounded,
+                        message: 'Kirim laporan kondisi tiap 14 hari selama '
+                            'tiga bulan pertama. Kalau ada masalah, kabari '
+                            'pengurus lewat Laporkan kendala.',
+                        mascotAsset: 'assets/images/mascot_cartoon_paw.png',
                       ),
+                      const SizedBox(height: 16),
+                      if (provider.rehomeCooldownUntil != null)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 16),
+                          child: AdoptionBanner(
+                            key: const Key('rehome_cooldown_banner'),
+                            variant: 'warning',
+                            icon: Icons.schedule_rounded,
+                            title: 'Masa tunggu adopsi ulang',
+                            message:
+                                'Pengembalian kucingmu sudah diverifikasi. Kamu bisa '
+                                'mengadopsi lagi mulai '
+                                '${formatAdoptionDate(provider.rehomeCooldownUntil!)}.',
+                          ),
+                        ),
                       if (provider.myAdoptions.isEmpty)
                         AdoptionEmptyState(
                           message: 'Kamu belum mengadopsi kucing',
@@ -88,6 +101,8 @@ class _MyCatsPageState extends State<MyCatsPage> {
                           (adoption) => _AdoptionBlock(adoption: adoption),
                         ),
                       const SizedBox(height: 8),
+                      const AdoptionSectionHeading('Kelayakan adopsi'),
+                      const SizedBox(height: 12),
                       _buildEligibilitySection(provider),
                     ],
                   ),
@@ -111,17 +126,37 @@ class _MyCatsPageState extends State<MyCatsPage> {
         style: AdoptionTheme.bodyStyle.copyWith(color: AdoptionTheme.danger),
       );
     } else if (latest == null) {
-      status =
-          const Text('Belum ada pengajuan.', style: AdoptionTheme.bodyStyle);
+      status = const Text(
+        'Belum ada pengajuan. Isi form kelayakan sebelum mengambil kucing.',
+        style: AdoptionTheme.bodyStyle,
+      );
     } else {
       status = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          ApplicationStatusBadge(status: latest.status),
+          Row(
+            children: [
+              ApplicationStatusBadge(status: latest.status),
+              if (latest.submittedAt != null) ...[
+                const SizedBox(width: 10),
+                Flexible(
+                  child: Text(
+                    'Dikirim ${formatAdoptionDate(latest.submittedAt!)}',
+                    style: AdoptionTheme.captionStyle,
+                  ),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            eligibilityNextStep(latest.status),
+            style:
+                AdoptionTheme.bodyStyle.copyWith(color: AdoptionTheme.textMain),
+          ),
           if (latest.adminNote != null) ...[
-            const SizedBox(height: 8),
-            Text('Catatan pengurus: ${latest.adminNote}',
-                style: AdoptionTheme.bodyStyle),
+            const SizedBox(height: 12),
+            _AdminNote(note: latest.adminNote!),
           ],
         ],
       );
@@ -131,27 +166,40 @@ class _MyCatsPageState extends State<MyCatsPage> {
     // tautannya hanya muncul di mode demo.
     Widget? action;
     if (provider.eligibilityError == null) {
-      if (latest == null) {
-        action = TextButton(
-          style: TextButton.styleFrom(foregroundColor: AdoptionTheme.accent),
+      final reapply = latest == null ||
+          latest.status == ApplicationStatus.REVISION_REQUESTED ||
+          latest.status == ApplicationStatus.REJECTED;
+      if (reapply) {
+        action = AdoptionPrimaryButton(
+          label: latest == null
+              ? 'Isi form kelayakan'
+              : latest.status == ApplicationStatus.REVISION_REQUESTED
+                  ? 'Perbaiki form'
+                  : 'Ajukan lagi',
+          icon: Icons.edit_note_rounded,
           onPressed: () => context.push('/adoption/apply'),
-          child: const Text('Isi form kelayakan'),
         );
       } else if (provider.legacyPagesSupported) {
-        action = TextButton(
-          style: TextButton.styleFrom(foregroundColor: AdoptionTheme.accent),
+        action = AdoptionSecondaryButton(
+          label: 'Lihat rincian',
           onPressed: () => context.push('/adoption/detail/${latest.id}'),
-          child: const Text('Lihat rincian'),
         );
       }
     }
 
-    return AdoptionSection(
-      title: 'Status kelayakan',
-      child: Row(
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: AdoptionTheme.padCard,
+      decoration: AdoptionTheme.cardDecoration,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(child: status),
-          if (action != null) action,
+          status,
+          if (action != null) ...[
+            const SizedBox(height: 14),
+            action,
+          ],
         ],
       ),
     );
@@ -259,7 +307,7 @@ class _AdoptionBlock extends StatelessWidget {
     final isLate = adoption.isNextFollowupLate(DateTime.now().toUtc());
     final encodedName = Uri.encodeComponent(catName);
     final encodedId = Uri.encodeComponent(adoption.id);
-    final legacyPages = context.read<AdoptionProvider>().legacyPagesSupported;
+    final returnEnabled = context.read<AdoptionProvider>().isReturnEnabled;
     final details = [
       if (adoption.genderLabel != null) adoption.genderLabel!,
       if (adoption.pickedUpAt != null)
@@ -294,8 +342,15 @@ class _AdoptionBlock extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 SizedBox(
-                  width: 88,
-                  child: CatPhotoBox(photoUrl: adoption.catPhotoUrl),
+                  width: 92,
+                  child: CatPhotoBox(
+                    photoUrl: adoption.catPhotoUrl,
+                    fallbackAsset: AppConstants.demoMode
+                        ? adoptionDemoCatAsset(catName)
+                        : null,
+                    aspectRatio: 1,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
                 ),
                 const SizedBox(width: 16),
                 Expanded(
@@ -335,7 +390,8 @@ class _AdoptionBlock extends StatelessWidget {
                         isLate ? AdoptionTheme.danger : AdoptionTheme.textMain,
                   ),
                 ),
-                if (next != null) ...[
+                // Server hanya menerima laporan kondisi saat adopsi ACTIVE.
+                if (next != null && adoption.isActive) ...[
                   const SizedBox(height: 14),
                   AdoptionPrimaryButton(
                     label: 'Kirim laporan ke-${next.periodNo}',
@@ -361,13 +417,14 @@ class _AdoptionBlock extends StatelessWidget {
                   ),
                 ),
                 const Divider(height: 1, color: AdoptionTheme.divider),
-                // Alur pengembalian (EN-22) belum tersambung ke server.
+                // Pengembalian (EN-22). Proses yang sudah berjalan tetap bisa
+                // dibuka walau pengelola menutup pengajuan baru.
                 _LinkRow(
-                  label: 'Ajukan pengembalian',
-                  description: legacyPages
-                      ? 'Syarat dan alur pengembalian kucing'
-                      : 'Belum tersedia di aplikasi. Hubungi pengurus adopsi.',
-                  onTap: legacyPages
+                  label: adoption.isReturnInProgress
+                      ? 'Lihat pengembalian'
+                      : 'Ajukan pengembalian',
+                  description: _returnLinkDescription(adoption, returnEnabled),
+                  onTap: adoption.isReturnInProgress || returnEnabled
                       ? () => context.push(
                             '/adoption/return?adoption_id=$encodedId&name=$encodedName',
                           )
@@ -379,6 +436,22 @@ class _AdoptionBlock extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+String _returnLinkDescription(MyAdoption adoption, bool returnEnabled) {
+  switch (adoption.status) {
+    case ActiveAdoptionStatus.RETURN_REQUESTED:
+      return 'Permohonan sedang ditinjau pengurus adopsi';
+    case ActiveAdoptionStatus.RETURN_APPROVED:
+      return 'Disetujui. Kirim bukti serah terima';
+    case ActiveAdoptionStatus.RETURN_EVIDENCE_PENDING:
+      return 'Bukti terkirim, menunggu pemeriksaan';
+    case ActiveAdoptionStatus.ACTIVE:
+    case ActiveAdoptionStatus.CLOSED_RETURNED:
+      return returnEnabled
+          ? 'Syarat dan alur pengembalian kucing'
+          : 'Belum dibuka pengelola. Hubungi pengurus adopsi.';
   }
 }
 
@@ -467,6 +540,58 @@ class _LinkRow extends StatelessWidget {
                   color: AdoptionTheme.textHint),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Langkah berikutnya untuk tiap keputusan kelayakan (ADP-04).
+String eligibilityNextStep(ApplicationStatus status) => switch (status) {
+      ApplicationStatus.DRAFT =>
+        'Form belum dikirim. Lengkapi lalu kirim ke pengurus adopsi.',
+      ApplicationStatus.SUBMITTED =>
+        'Pengurus adopsi sedang memeriksa form kamu.',
+      ApplicationStatus.REVISION_REQUESTED =>
+        'Pengurus meminta perbaikan. Ubah form sesuai catatan lalu kirim lagi.',
+      ApplicationStatus.APPROVED =>
+        'Kamu boleh mengambil kucing. Datang ke pos adopsi dan pindai QR '
+            'kalung kucing pilihanmu. Persetujuan berlaku 30 hari.',
+      ApplicationStatus.REJECTED =>
+        'Pengajuan ditolak. Kamu bisa mengajukan lagi bila keadaannya berubah.',
+    };
+
+/// Catatan dari pengurus adopsi, dibedakan dari teks biasa.
+class _AdminNote extends StatelessWidget {
+  final String note;
+
+  const _AdminNote({required this.note});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      decoration: const BoxDecoration(
+        color: AdoptionTheme.photoBg,
+        borderRadius: AdoptionTheme.borderMd,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Catatan pengurus',
+            style: AdoptionTheme.captionStyle.copyWith(
+              color: AdoptionTheme.accentDark,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            note,
+            style:
+                AdoptionTheme.bodyStyle.copyWith(color: AdoptionTheme.textMain),
+          ),
+        ],
       ),
     );
   }

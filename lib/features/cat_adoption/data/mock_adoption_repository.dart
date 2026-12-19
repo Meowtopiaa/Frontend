@@ -909,4 +909,16 @@ class MockAdoptionRepository implements AdoptionRepository {
     _issueReports.insert(0, report);
     return report;
   }
+
+  /// Hanya untuk simulasi keputusan pengurus di mode demo (EN-22).
+  ActiveAdoptionModel? demoUpdateActiveAdoption(
+    int adoptionId,
+    ActiveAdoptionModel Function(ActiveAdoptionModel current) change,
+  ) {
+    final index = _activeAdoptions.indexWhere((a) => a.id == adoptionId);
+    if (index == -1) return null;
+    final updated = change(_activeAdoptions[index]);
+    _activeAdoptions[index] = updated;
+    return updated;
+  }
 }

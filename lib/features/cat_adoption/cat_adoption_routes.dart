@@ -80,12 +80,12 @@ final List<RouteBase> catAdoptionRoutes = [
         },
       ),
 
-      // Pengembalian Kucing (ADP-11..12 & OQ-08)
+      // Pengembalian Kucing (EN-22, ADP-11..12, OQ-08). ID adopsi berupa ULID string.
       GoRoute(
         path: 'return',
         builder: (context, state) {
           final adoptionId =
-              int.tryParse(state.uri.queryParameters['adoption_id'] ?? '0') ?? 0;
+              state.uri.queryParameters['adoption_id']?.trim() ?? '';
           final catName =
               state.uri.queryParameters['name'] ?? 'Kucing Saya';
           return AdoptionReturnPage(

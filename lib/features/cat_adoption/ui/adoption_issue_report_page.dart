@@ -101,11 +101,8 @@ class _AdoptionIssueReportPageState extends State<AdoptionIssueReportPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AdoptionTheme.pageBg,
-      appBar: AppBar(
-        backgroundColor: AdoptionTheme.pageBg,
-        elevation: 0,
-        surfaceTintColor: Colors.transparent,
-        title: const Text('Laporkan kendala', style: AdoptionTheme.titleStyle),
+      appBar: const AdoptionAppBar(
+        title: 'Laporkan kendala',
       ),
       body: widget.adoptionId.isEmpty
           ? AdoptionEmptyState(
@@ -323,7 +320,7 @@ class _IssueResultView extends StatelessWidget {
           title: 'Laporan tersimpan',
           subtitle: 'Laporan ${category.labelId.toLowerCase()} sudah tercatat. '
               'Pengurus adopsi akan meninjaunya. Adopsimu tetap aktif.',
-          icon: Icons.check_circle_outline_rounded,
+          icon: Icons.check_circle_rounded,
         ),
         if (ticket != null)
           AdoptionBanner(

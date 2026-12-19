@@ -8,17 +8,27 @@ import 'package:meowtopia/features/cat_adoption/data/my_adoption_model.dart';
 import 'package:meowtopia/features/cat_adoption/data/my_adoption_repository.dart';
 import 'package:meowtopia/features/cat_adoption/logic/adoption_provider.dart';
 import 'package:meowtopia/features/cat_adoption/ui/adoption_issue_report_page.dart';
+import 'package:meowtopia/features/cat_adoption/ui/adoption_return_page.dart';
+import 'package:meowtopia/features/cat_adoption/ui/adoption_widgets.dart';
 import 'package:meowtopia/features/cat_adoption/ui/my_cats_page.dart';
 import 'package:provider/provider.dart';
 
 const _adoptionId = '01JD7Q8Z5X6Y7Z8A9B0C1D2E3F';
 const _catId = '01JD7Q8Z5X6Y7Z8A9B0C1D2E3G';
 
-Map<String, dynamic> _adoptionJson({String status = 'ACTIVE', String? id}) => {
+Map<String, dynamic> _adoptionJson({
+  String status = 'ACTIVE',
+  String? id,
+  String? trialEndsAt,
+  Map<String, dynamic>? latestReturn,
+}) =>
+    {
       'id': id ?? _adoptionId,
       'cat_id': _catId,
       'status': status,
       'picked_up_at': '2026-10-01T03:00:00Z',
+      'trial_ends_at': trialEndsAt ?? '2099-01-01T03:00:00Z',
+      if (latestReturn != null) 'latest_return': latestReturn,
       'cat': {'name': 'Oyen', 'gender': 'MALE'},
       'followup_schedule': [
         {'period_no': 2, 'due_at': '2026-10-29T03:00:00Z', 'status': 'PENDING'},
@@ -53,6 +63,77 @@ class _FakeRepo implements MyAdoptionRepository {
 
   List<MyEligibility> eligibility = [];
   Object? eligibilityError;
+
+  bool returnOpen = false;
+  Object? returnError;
+  final List<String> returnReasons = [];
+  final List<String> returnKeys = [];
+
+  @override
+  bool get returnEnabled => returnOpen;
+
+  DateTime? cooldownUntil;
+
+  @override
+  DateTime? get rehomeCooldownUntil => cooldownUntil;
+
+  /// Meniru server: adopsi menjadi RETURN_REQUESTED dengan pengajuan PENDING.
+  @override
+  Future<MyReturnRequest> requestReturn({
+    required String adoptionId,
+    required String reason,
+    required String idempotencyKey,
+  }) async {
+    returnKeys.add(idempotencyKey);
+    if (returnError != null) throw returnError!;
+    returnReasons.add(reason);
+    final request = MyReturnRequest(
+      id: 'RET-1',
+      type: ReturnType.EMERGENCY,
+      status: ReturnRequestStatus.PENDING,
+      reason: reason,
+    );
+    adoptions = [
+      for (final a in adoptions)
+        a.id == adoptionId
+            ? MyAdoption.tryParse(_adoptionJson(
+                status: 'RETURN_REQUESTED',
+                id: a.id,
+                latestReturn: {
+                  'id': 'RET-1',
+                  'type': 'EMERGENCY',
+                  'status': 'PENDING',
+                  'reason': reason,
+                },
+              ))!
+            : a,
+    ];
+    return request;
+  }
+
+  @override
+  Future<String> uploadReturnPhoto({
+    required String photoPath,
+    required String idempotencyKey,
+  }) async =>
+      'MEDIA-1';
+
+  @override
+  Future<MyReturnRequest> submitReturnEvidence({
+    required String adoptionId,
+    required String catCode,
+    required String proofMediaId,
+    required String idempotencyKey,
+    ReturnLocation? location,
+  }) async {
+    if (returnError != null) throw returnError!;
+    return const MyReturnRequest(
+      id: 'RET-1',
+      type: ReturnType.EMERGENCY,
+      status: ReturnRequestStatus.APPROVED,
+      reason: 'x',
+    );
+  }
 
   @override
   bool get supportsPhoto => false;
@@ -393,6 +474,62 @@ void main() {
       expect(after.first.status, ActiveAdoptionStatus.ACTIVE);
     });
 
+    test('simulasi pengurus: alur pengembalian sampai masa tunggu (EN-22)',
+        () async {
+      final repo = MockMyAdoptionRepository(MockAdoptionRepository());
+      final id = (await repo.getMyAdoptions()).first.id;
+      Future<MyAdoption?> current() async =>
+          (await repo.getMyAdoptions()).where((a) => a.id == id).firstOrNull;
+
+      // Keputusan yang tidak sesuai status ditolak, sama dengan backend.
+      expect(
+        repo.simulateReturnDecision(id, DemoReturnDecision.approve),
+        throwsA(isA<ApiException>().having((e) => e.statusCode, 'status', 409)),
+      );
+
+      await repo.requestReturn(
+          adoptionId: id, reason: 'Pindah kota.', idempotencyKey: 'a');
+      await repo.simulateReturnDecision(id, DemoReturnDecision.requestChanges);
+      var a = (await current())!;
+      expect(a.status, ActiveAdoptionStatus.ACTIVE);
+      expect(a.latestReturn!.status, ReturnRequestStatus.CHANGES_REQUESTED);
+      expect(a.latestReturn!.decisionNote, isNotNull);
+
+      await repo.requestReturn(
+          adoptionId: id,
+          reason: 'Pindah kota bulan depan.',
+          idempotencyKey: 'b');
+      expect(
+          (await current())!.latestReturn!.status, ReturnRequestStatus.PENDING);
+      await repo.simulateReturnDecision(id, DemoReturnDecision.approve);
+      expect((await current())!.status, ActiveAdoptionStatus.RETURN_APPROVED);
+
+      await repo.submitReturnEvidence(
+        adoptionId: id,
+        catCode: 'MTP1.C.demo',
+        proofMediaId: 'foto.jpg',
+        idempotencyKey: 'c',
+      );
+      await repo.simulateReturnDecision(
+          id, DemoReturnDecision.requestNewEvidence);
+      a = (await current())!;
+      expect(a.isNewEvidenceRequested, isTrue);
+
+      await repo.submitReturnEvidence(
+        adoptionId: id,
+        catCode: 'MTP1.C.demo',
+        proofMediaId: 'foto2.jpg',
+        idempotencyKey: 'd',
+      );
+      expect(repo.rehomeCooldownUntil, isNull);
+      await repo.simulateReturnDecision(id, DemoReturnDecision.verify);
+      expect(await current(), isNull);
+      expect(
+        repo.rehomeCooldownUntil!.difference(DateTime.now()).inDays,
+        inInclusiveRange(29, 30),
+      );
+    });
+
     test('adopsi yang tidak dikenal ditolak 404', () async {
       final repo = MockMyAdoptionRepository(MockAdoptionRepository());
       expect(
@@ -480,9 +617,9 @@ void main() {
       expect(find.text('Oyen'), findsOneWidget);
       expect(find.text('1 dari 2 terkirim'), findsOneWidget);
       expect(find.text('Kirim laporan ke-2'), findsOneWidget);
-      // Alur pengembalian belum tersambung: tidak membuka halaman lama.
+      // Pengembalian belum dibuka pengelola: tautan tidak bisa dibuka.
       expect(
-        find.text('Belum tersedia di aplikasi. Hubungi pengurus adopsi.'),
+        find.text('Belum dibuka pengelola. Hubungi pengurus adopsi.'),
         findsOneWidget,
       );
     });
@@ -507,8 +644,14 @@ void main() {
       await settle(tester);
 
       expect(find.text('Kamu belum mengadopsi kucing'), findsOneWidget);
-      expect(find.text('Catatan pengurus: Foto kamar kurang jelas.'),
-          findsOneWidget);
+      expect(find.text('Catatan pengurus'), findsOneWidget);
+      expect(find.text('Foto kamar kurang jelas.'), findsOneWidget);
+      // Diminta revisi: langkah berikutnya dan tombol perbaikan tampil.
+      expect(
+        find.text(eligibilityNextStep(ApplicationStatus.REVISION_REQUESTED)),
+        findsOneWidget,
+      );
+      expect(find.text('Perbaiki form'), findsOneWidget);
       // Halaman detail lama tidak ditautkan di mode API.
       expect(find.text('Lihat rincian'), findsNothing);
       expect(find.textContaining('rahasia'), findsNothing);
@@ -628,6 +771,430 @@ void main() {
       await settle(tester);
       expect(find.text('Adopsi tidak ditemukan'), findsOneWidget);
       expect(find.text('Kirim laporan'), findsNothing);
+    });
+  });
+
+  group('Pengembalian: model (EN-22)', () {
+    test('membaca trial_ends_at dan latest_return', () {
+      final a = MyAdoption.tryParse(_adoptionJson(
+        status: 'RETURN_APPROVED',
+        trialEndsAt: '2027-01-01T03:00:00Z',
+        latestReturn: {
+          'id': 'RET-1',
+          'type': 'REGULAR',
+          'status': 'APPROVED',
+          'reason': 'Pindah kota.',
+          'decision_note': 'Serahkan di sekretariat.',
+          'evidence_submitted_at': '2027-01-05T03:00:00Z',
+        },
+      ))!;
+      expect(a.trialEndsAt, DateTime.utc(2027, 1, 1, 3));
+      expect(a.latestReturn!.type, ReturnType.REGULAR);
+      expect(a.latestReturn!.status, ReturnRequestStatus.APPROVED);
+      expect(a.latestReturn!.decisionNote, 'Serahkan di sekretariat.');
+      expect(a.isReturnInProgress, isTrue);
+      expect(a.isNewEvidenceRequested, isTrue);
+    });
+
+    test('latest_return berstatus asing diabaikan', () {
+      final a = MyAdoption.tryParse(_adoptionJson(
+        latestReturn: {'id': 'RET-1', 'status': 'ANEH', 'reason': 'x'},
+      ))!;
+      expect(a.latestReturn, isNull);
+    });
+
+    test('jenis pengembalian mengikuti trial_ends_at', () {
+      final a = MyAdoption.tryParse(
+          _adoptionJson(trialEndsAt: '2027-01-01T03:00:00Z'))!;
+      expect(a.returnTypeAt(DateTime.utc(2026, 12, 31)), ReturnType.EMERGENCY);
+      expect(a.returnTypeAt(DateTime.utc(2027, 1, 2)), ReturnType.REGULAR);
+      const noTrial = MyAdoption(
+        id: 'A',
+        catId: 'C',
+        status: ActiveAdoptionStatus.ACTIVE,
+        catName: 'Oyen',
+      );
+      expect(noTrial.returnTypeAt(DateTime.utc(2030)), ReturnType.EMERGENCY);
+    });
+  });
+
+  group('ApiMyAdoptionRepository pengembalian (EN-22)', () {
+    test('meta.return_enabled dibaca dari Kucing Saya', () async {
+      var meta = <String, dynamic>{'return_enabled': true};
+      final repo = ApiMyAdoptionRepository(
+        baseUrl: 'http://api.test',
+        get: (path, {queryParameters}) async => Response(
+          requestOptions: RequestOptions(path: path),
+          statusCode: 200,
+          data: {'success': true, 'message': 'OK', 'data': [], 'meta': meta},
+        ),
+      );
+      expect(repo.returnEnabled, isFalse);
+      await repo.getMyAdoptions();
+      expect(repo.returnEnabled, isTrue);
+      meta = {};
+      await repo.getMyAdoptions();
+      expect(repo.returnEnabled, isFalse);
+    });
+
+    test('meta.rehome_cooldown_until dibaca dari Kucing Saya (ADP-12)',
+        () async {
+      var meta = <String, dynamic>{
+        'rehome_cooldown_until': '2026-12-31T03:00:00+00:00',
+      };
+      final repo = ApiMyAdoptionRepository(
+        baseUrl: 'http://api.test',
+        get: (path, {queryParameters}) async => Response(
+          requestOptions: RequestOptions(path: path),
+          statusCode: 200,
+          data: {'success': true, 'message': 'OK', 'data': [], 'meta': meta},
+        ),
+      );
+      await repo.getMyAdoptions();
+      expect(repo.rehomeCooldownUntil, DateTime.utc(2026, 12, 31, 3));
+      meta = {'rehome_cooldown_until': null};
+      await repo.getMyAdoptions();
+      expect(repo.rehomeCooldownUntil, isNull);
+    });
+
+    test('ajukan pengembalian memakai Idempotency-Key dan membaca ringkasan',
+        () async {
+      late String path;
+      late Object? body;
+      Map<String, dynamic>? sentHeaders;
+      final repo = ApiMyAdoptionRepository(
+        baseUrl: 'http://api.test',
+        post: (p, {data, headers}) async {
+          path = p;
+          body = data;
+          sentHeaders = headers;
+          return _ok({
+            'id': 'RET-1',
+            'adoption_id': _adoptionId,
+            'type': 'EMERGENCY',
+            'status': 'PENDING',
+            'reason': 'Alergi berat.',
+            'proof_media_id': null,
+          });
+        },
+      );
+
+      final result = await repo.requestReturn(
+        adoptionId: _adoptionId,
+        reason: 'Alergi berat.',
+        idempotencyKey: 'key-r',
+      );
+      expect(path, '/adoption/$_adoptionId/returns');
+      expect(body, {'reason': 'Alergi berat.'});
+      expect(sentHeaders, {'Idempotency-Key': 'key-r'});
+      expect(result.status, ReturnRequestStatus.PENDING);
+      expect(result.type, ReturnType.EMERGENCY);
+    });
+
+    test('unggah foto bukti ke /media dengan purpose adoption_evidence',
+        () async {
+      late String path;
+      late Object? body;
+      Map<String, dynamic>? sentHeaders;
+      final repo = ApiMyAdoptionRepository(
+        baseUrl: 'http://api.test',
+        readFile: (p) async =>
+            MultipartFile.fromBytes([1, 2, 3], filename: 'a.jpg'),
+        post: (p, {data, headers}) async {
+          path = p;
+          body = data;
+          sentHeaders = headers;
+          return _ok({'id': 'MEDIA-7'});
+        },
+      );
+
+      final id = await repo.uploadReturnPhoto(
+        photoPath: '/tmp/a.jpg',
+        idempotencyKey: 'key-u',
+      );
+      expect(id, 'MEDIA-7');
+      expect(path, '/media');
+      expect(sentHeaders, {'Idempotency-Key': 'key-u'});
+      final form = body as FormData;
+      expect(Map.fromEntries(form.fields), {'purpose': 'adoption_evidence'});
+      expect(form.files.single.key, 'file');
+    });
+
+    test('kirim bukti membawa cat_code, media, dan lokasi bila ada', () async {
+      final bodies = <Object?>[];
+      final repo = ApiMyAdoptionRepository(
+        baseUrl: 'http://api.test',
+        post: (p, {data, headers}) async {
+          expect(p, '/adoption/$_adoptionId/returns/evidence');
+          bodies.add(data);
+          return _ok({
+            'id': 'RET-1',
+            'type': 'EMERGENCY',
+            'status': 'APPROVED',
+            'reason': 'x',
+            'evidence_submitted_at': '2026-12-19T03:00:00Z',
+          });
+        },
+      );
+
+      await repo.submitReturnEvidence(
+        adoptionId: _adoptionId,
+        catCode: 'MTP1.C.OYEN01',
+        proofMediaId: 'MEDIA-7',
+        idempotencyKey: 'key-e',
+        location: const ReturnLocation(lat: -6.97, lng: 107.63, accuracyM: 8),
+      );
+      await repo.submitReturnEvidence(
+        adoptionId: _adoptionId,
+        catCode: 'MTP1.C.OYEN01',
+        proofMediaId: 'MEDIA-7',
+        idempotencyKey: 'key-f',
+      );
+
+      expect(bodies[0], {
+        'cat_code': 'MTP1.C.OYEN01',
+        'proof_media_id': 'MEDIA-7',
+        'location': {'lat': -6.97, 'lng': 107.63, 'accuracy_m': 8.0},
+      });
+      expect(bodies[1], {
+        'cat_code': 'MTP1.C.OYEN01',
+        'proof_media_id': 'MEDIA-7',
+      });
+    });
+
+    test('penolakan server (pengembalian belum dibuka) diteruskan', () async {
+      final repo = ApiMyAdoptionRepository(
+        baseUrl: 'http://api.test',
+        post: (p, {data, headers}) async => throw _apiError(
+          'CONFLICT',
+          'Pengembalian kucing belum dibuka oleh pengelola.',
+          409,
+        ),
+      );
+      expect(
+        () => repo.requestReturn(
+          adoptionId: _adoptionId,
+          reason: 'x',
+          idempotencyKey: 'k',
+        ),
+        throwsA(isA<ApiException>().having(
+          (e) => e.message,
+          'message',
+          'Pengembalian kucing belum dibuka oleh pengelola.',
+        )),
+      );
+    });
+  });
+
+  group('Widget pengembalian (EN-22)', () {
+    Widget wrap(AdoptionProvider provider, Widget child) =>
+        ChangeNotifierProvider<AdoptionProvider>.value(
+          value: provider,
+          child: MaterialApp(home: child),
+        );
+
+    Future<AdoptionProvider> makeProvider(
+        WidgetTester tester, _FakeRepo fake) async {
+      late AdoptionProvider provider;
+      await tester.runAsync(() async {
+        provider = AdoptionProvider(myAdoptionRepository: fake);
+        await provider.fetchInitialData();
+        await provider.fetchMyAdoptions();
+      });
+      return provider;
+    }
+
+    Future<void> settle(WidgetTester tester) async {
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> setLargeScreen(WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1200, 3000);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+    }
+
+    const page = AdoptionReturnPage(adoptionId: _adoptionId, catName: 'Oyen');
+
+    testWidgets('belum dibuka pengelola: tidak ada form', (tester) async {
+      await setLargeScreen(tester);
+      final fake = _FakeRepo()
+        ..adoptions = [MyAdoption.tryParse(_adoptionJson())!];
+      final provider = await makeProvider(tester, fake);
+
+      await tester.pumpWidget(wrap(provider, page));
+      await settle(tester);
+
+      expect(find.text('Belum bisa diajukan lewat aplikasi'), findsOneWidget);
+      expect(find.text('Kirim permohonan'), findsNothing);
+    });
+
+    testWidgets('ajukan: validasi, jalur darurat, lalu status dari server',
+        (tester) async {
+      await setLargeScreen(tester);
+      final fake = _FakeRepo()
+        ..returnOpen = true
+        ..adoptions = [MyAdoption.tryParse(_adoptionJson())!];
+      final provider = await makeProvider(tester, fake);
+
+      await tester.pumpWidget(wrap(provider, page));
+      await settle(tester);
+
+      expect(find.text('Jalur darurat'), findsOneWidget);
+      await tester.tap(find.text('Kirim permohonan'));
+      await settle(tester);
+      expect(find.text('Isi alasan pengembalian dulu.'), findsOneWidget);
+      expect(fake.returnKeys, isEmpty);
+
+      await tester.enterText(
+          find.byKey(const Key('return_reason')), 'Alergi berat.');
+      await tester.tap(find.text('Kirim permohonan'));
+      await settle(tester);
+
+      expect(fake.returnReasons, ['Alergi berat.']);
+      expect(find.text('Permohonan terkirim'), findsOneWidget);
+      expect(find.text('Kirim permohonan'), findsNothing);
+    });
+
+    testWidgets('kirim ulang setelah gagal memakai Idempotency-Key yang sama',
+        (tester) async {
+      await setLargeScreen(tester);
+      final fake = _FakeRepo()
+        ..returnOpen = true
+        ..returnError = ApiException(message: 'Koneksi terputus.')
+        ..adoptions = [MyAdoption.tryParse(_adoptionJson())!];
+      final provider = await makeProvider(tester, fake);
+
+      await tester.pumpWidget(wrap(provider, page));
+      await settle(tester);
+      await tester.enterText(find.byKey(const Key('return_reason')), 'Pindah.');
+      await tester.tap(find.text('Kirim permohonan'));
+      await settle(tester);
+      expect(find.text('Koneksi terputus.'), findsOneWidget);
+
+      fake.returnError = null;
+      await tester.tap(find.text('Kirim permohonan'));
+      await settle(tester);
+
+      expect(fake.returnKeys, hasLength(2));
+      expect(fake.returnKeys[0], fake.returnKeys[1]);
+    });
+
+    testWidgets('diminta perbaikan: catatan tampil dan alasan lama terisi',
+        (tester) async {
+      await setLargeScreen(tester);
+      final fake = _FakeRepo()
+        ..returnOpen = true
+        ..adoptions = [
+          MyAdoption.tryParse(_adoptionJson(latestReturn: {
+            'id': 'RET-1',
+            'type': 'EMERGENCY',
+            'status': 'CHANGES_REQUESTED',
+            'reason': 'Pindah kos.',
+            'decision_note': 'Kapan pindahnya?',
+          }))!,
+        ];
+      final provider = await makeProvider(tester, fake);
+
+      await tester.pumpWidget(wrap(provider, page));
+      await settle(tester);
+
+      expect(find.text('Pengurus adopsi meminta perbaikan'), findsOneWidget);
+      expect(find.text('Catatan pengurus: Kapan pindahnya?'), findsOneWidget);
+      expect(find.text('Pindah kos.'), findsOneWidget);
+    });
+
+    testWidgets('disetujui: langkah bukti meminta QR sebelum dikirim',
+        (tester) async {
+      await setLargeScreen(tester);
+      final fake = _FakeRepo()
+        ..adoptions = [
+          MyAdoption.tryParse(_adoptionJson(
+            status: 'RETURN_APPROVED',
+            latestReturn: {
+              'id': 'RET-1',
+              'type': 'EMERGENCY',
+              'status': 'APPROVED',
+              'reason': 'x',
+            },
+          ))!,
+        ];
+      final provider = await makeProvider(tester, fake);
+
+      await tester.pumpWidget(wrap(provider, page));
+      await settle(tester);
+
+      expect(find.text('Permohonan disetujui'), findsOneWidget);
+      expect(find.text('1. Pindai QR kalung'), findsOneWidget);
+      await tester.tap(find.text('Kirim bukti'));
+      await tester.pump();
+      expect(find.text('Pindai QR kalung kucing dulu.'), findsOneWidget);
+    });
+
+    testWidgets('bukti terkirim: menunggu pemeriksaan', (tester) async {
+      await setLargeScreen(tester);
+      final fake = _FakeRepo()
+        ..adoptions = [
+          MyAdoption.tryParse(
+              _adoptionJson(status: 'RETURN_EVIDENCE_PENDING'))!,
+        ];
+      final provider = await makeProvider(tester, fake);
+
+      await tester.pumpWidget(wrap(provider, page));
+      await settle(tester);
+
+      expect(find.text('Menunggu pemeriksaan'), findsOneWidget);
+      expect(find.text('Kirim bukti'), findsNothing);
+    });
+
+    testWidgets(
+        'Kucing Saya: proses pengembalian menyembunyikan laporan kondisi',
+        (tester) async {
+      await setLargeScreen(tester);
+      final fake = _FakeRepo()
+        ..adoptions = [
+          MyAdoption.tryParse(_adoptionJson(status: 'RETURN_REQUESTED'))!,
+        ];
+      final provider = await makeProvider(tester, fake);
+
+      await tester.pumpWidget(wrap(provider, const MyCatsPage()));
+      await settle(tester);
+
+      expect(find.text('Lihat pengembalian'), findsOneWidget);
+      expect(find.text('Permohonan sedang ditinjau pengurus adopsi'),
+          findsOneWidget);
+      expect(find.text('Kirim laporan ke-2'), findsNothing);
+    });
+
+    testWidgets('Kucing Saya: masa tunggu setelah pengembalian diverifikasi',
+        (tester) async {
+      await setLargeScreen(tester);
+      final until = DateTime.now().toUtc().add(const Duration(days: 30));
+      final fake = _FakeRepo()..cooldownUntil = until;
+      final provider = await makeProvider(tester, fake);
+
+      await tester.pumpWidget(wrap(provider, const MyCatsPage()));
+      await settle(tester);
+
+      expect(find.byKey(const Key('rehome_cooldown_banner')), findsOneWidget);
+      expect(
+        find.textContaining(formatAdoptionDate(until)),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('Kucing Saya: masa tunggu yang sudah lewat tidak tampil',
+        (tester) async {
+      await setLargeScreen(tester);
+      final fake = _FakeRepo()
+        ..cooldownUntil = DateTime.now().subtract(const Duration(days: 1));
+      final provider = await makeProvider(tester, fake);
+
+      await tester.pumpWidget(wrap(provider, const MyCatsPage()));
+      await settle(tester);
+
+      expect(find.byKey(const Key('rehome_cooldown_banner')), findsNothing);
     });
   });
 }

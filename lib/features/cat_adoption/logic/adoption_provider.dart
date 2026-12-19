@@ -3,7 +3,6 @@ import '../../../core/constants/app_constants.dart';
 import '../../cat/data/cat_model.dart';
 import '../data/adoption_catalog_model.dart';
 import '../data/adoption_catalog_repository.dart';
-import '../data/adoption_constants.dart';
 import '../data/adoption_enums.dart';
 import '../data/adoption_model.dart';
 import '../data/adoption_repository.dart';
@@ -38,6 +37,8 @@ class AdoptionProvider extends ChangeNotifier {
   String? _myAdoptionsError;
   bool _isIssueSubmitting = false;
   String? _issueError;
+  bool _isReturnSubmitting = false;
+  String? _returnError;
   List<MyEligibility> _myEligibility = [];
   bool _isEligibilityLoading = false;
   String? _eligibilityError;
@@ -215,7 +216,18 @@ class AdoptionProvider extends ChangeNotifier {
   String get userName => _userName;
   String get userEmail => _userEmail;
   bool get isStudent => _userType.toLowerCase() == 'mahasiswa';
-  bool get isReturnEnabled => kAdoptionReturnEnabled;
+
+  /// Pengembalian dibuka pengelola. Jalur API membaca meta dari server.
+  bool get isReturnEnabled => _myAdoptionRepository.returnEnabled;
+
+  /// Akhir masa tunggu adopsi ulang (ADP-12), null bila sudah lewat.
+  DateTime? get rehomeCooldownUntil {
+    final until = _myAdoptionRepository.rehomeCooldownUntil;
+    return until != null && until.isAfter(DateTime.now()) ? until : null;
+  }
+
+  bool get isReturnSubmitting => _isReturnSubmitting;
+  String? get returnError => _returnError;
 
   /// Ubah tipe user untuk demonstrasi/testing (mis. menguji pesan NOT_STUDENT pada dosen/staf)
   void setUserType(String type, {String? name, String? email}) {
@@ -551,65 +563,95 @@ class AdoptionProvider extends ChangeNotifier {
     }
   }
 
-  /// Mengajukan pengembalian kucing (ADP-11)
-  Future<ActiveAdoptionModel?> requestReturn({
-    required int adoptionId,
-    required ReturnReasonType reasonType,
+  /// Mengajukan pengembalian (EN-22, ADP-11). Mengembalikan null bila gagal;
+  /// pesan ada di [returnError]. Kucing Saya dimuat ulang agar status terbaru
+  /// dari server yang tampil.
+  Future<MyReturnRequest?> requestAdoptionReturn({
+    required String adoptionId,
     required String reason,
-  }) async {
-    _isActionLoading = true;
-    _errorMessage = null;
-    _actionSuccessMessage = null;
-    notifyListeners();
+    required String idempotencyKey,
+  }) =>
+      _runReturn(() => _myAdoptionRepository.requestReturn(
+            adoptionId: adoptionId,
+            reason: reason,
+            idempotencyKey: idempotencyKey,
+          ));
 
-    try {
-      final updated = await _service.requestReturn(
-        adoptionId: adoptionId,
-        reasonType: reasonType,
-        reason: reason,
+  /// Mengunggah foto bukti serah terima. Mengembalikan media_id atau null.
+  Future<String?> uploadReturnPhoto({
+    required String photoPath,
+    required String idempotencyKey,
+  }) =>
+      _runReturn(
+        () => _myAdoptionRepository.uploadReturnPhoto(
+          photoPath: photoPath,
+          idempotencyKey: idempotencyKey,
+        ),
+        refresh: false,
       );
 
-      _myActiveAdoptions = await _service.getMyActiveAdoptions();
-      _isActionLoading = false;
-      _actionSuccessMessage =
-          'Pengajuan pengembalian berhasil dikirim. Menunggu arahan admin.';
-      notifyListeners();
-      return updated;
-    } catch (e) {
-      _isActionLoading = false;
-      _errorMessage = e.toString().replaceAll('Exception: ', '');
-      notifyListeners();
-      return null;
-    }
+  /// Mengirim bukti serah terima (EN-22, ADP-12). Adopsi tetap berjalan sampai
+  /// admin memverifikasi.
+  Future<MyReturnRequest?> submitAdoptionReturnEvidence({
+    required String adoptionId,
+    required String catCode,
+    required String proofMediaId,
+    required String idempotencyKey,
+    ReturnLocation? location,
+  }) =>
+      _runReturn(() => _myAdoptionRepository.submitReturnEvidence(
+            adoptionId: adoptionId,
+            catCode: catCode,
+            proofMediaId: proofMediaId,
+            idempotencyKey: idempotencyKey,
+            location: location,
+          ));
+
+  /// Simulasi keputusan pengurus hanya ada di data tiruan (mode demo).
+  bool get canSimulateReturnDecision =>
+      _myAdoptionRepository is MockMyAdoptionRepository;
+
+  /// Meniru keputusan pengurus adopsi di mode demo, lalu memuat ulang
+  /// Kucing Saya. Di jalur API keputusan dibuat lewat panel admin.
+  Future<bool> simulateReturnDecision(
+    String adoptionId,
+    DemoReturnDecision decision,
+  ) async {
+    final repo = _myAdoptionRepository;
+    if (repo is! MockMyAdoptionRepository) return false;
+    final result = await _runReturn(() async {
+      await repo.simulateReturnDecision(adoptionId, decision);
+      return true;
+    });
+    return result ?? false;
   }
 
-  /// Mengunggah bukti fisik pengembalian setelah disetujui admin (ADP-12)
-  Future<ActiveAdoptionModel?> submitReturnEvidence({
-    required int adoptionId,
-    required String returnEvidencePath,
+  /// Menghapus pesan gagal lama saat halaman pengembalian dibuka ulang.
+  void clearReturnError() {
+    if (_returnError == null) return;
+    _returnError = null;
+    notifyListeners();
+  }
+
+  Future<T?> _runReturn<T>(
+    Future<T> Function() run, {
+    bool refresh = true,
   }) async {
-    _isActionLoading = true;
-    _errorMessage = null;
-    _actionSuccessMessage = null;
+    if (_isReturnSubmitting) return null;
+    _isReturnSubmitting = true;
+    _returnError = null;
     notifyListeners();
 
     try {
-      final updated = await _service.submitReturnEvidence(
-        adoptionId: adoptionId,
-        returnEvidencePath: returnEvidencePath,
-      );
-
-      _myActiveAdoptions = await _service.getMyActiveAdoptions();
-      _isActionLoading = false;
-      _actionSuccessMessage =
-          'Bukti fisik pengembalian berhasil diunggah. Menunggu verifikasi admin penutup.';
-      notifyListeners();
-      return updated;
+      final result = await run();
+      if (refresh) await fetchMyAdoptions();
+      return result;
     } catch (e) {
-      _isActionLoading = false;
-      _errorMessage = e.toString().replaceAll('Exception: ', '');
-      notifyListeners();
+      _returnError = e.toString().replaceAll('Exception: ', '');
       return null;
+    } finally {
+      _isReturnSubmitting = false;
+      notifyListeners();
     }
   }
 

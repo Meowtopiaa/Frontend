@@ -34,6 +34,51 @@ class MyFollowupPeriod {
       status == FollowupStatus.SUBMITTED || status == FollowupStatus.REVIEWED;
 }
 
+/// Pengajuan pengembalian terakhir dari GET /adoption/mine (EN-22, ADP-11..12).
+/// Bukti foto, lokasi, dan aktor admin sengaja tidak dikirim server.
+class MyReturnRequest {
+  final String id;
+  final ReturnType type;
+  final ReturnRequestStatus status;
+  final String reason;
+  final String? decisionNote;
+  final DateTime? decidedAt;
+  final DateTime? evidenceSubmittedAt;
+
+  const MyReturnRequest({
+    required this.id,
+    required this.type,
+    required this.status,
+    required this.reason,
+    this.decisionNote,
+    this.decidedAt,
+    this.evidenceSubmittedAt,
+  });
+
+  /// Null bila id kosong atau status tidak dikenali.
+  static MyReturnRequest? tryParse(Object? raw) {
+    if (raw is! Map<String, dynamic>) return null;
+    final id = raw['id']?.toString().trim() ?? '';
+    final rawStatus = raw['status']?.toString().trim().toUpperCase();
+    final status = ReturnRequestStatus.values
+        .where((s) => s.name == rawStatus)
+        .firstOrNull;
+    if (id.isEmpty || status == null) return null;
+    final rawType = raw['type']?.toString().trim().toUpperCase();
+    return MyReturnRequest(
+      id: id,
+      type: rawType == ReturnType.REGULAR.name
+          ? ReturnType.REGULAR
+          : ReturnType.EMERGENCY,
+      status: status,
+      reason: raw['reason']?.toString() ?? '',
+      decisionNote: _nonEmpty(raw['decision_note']),
+      decidedAt: _parseTime(raw['decided_at']),
+      evidenceSubmittedAt: _parseTime(raw['evidence_submitted_at']),
+    );
+  }
+}
+
 /// Kucing di halaman Kucing Saya (EN-20, ADP-08). Data dari GET /adoption/mine.
 ///
 /// Sengaja terpisah dari ActiveAdoptionModel lama: id memakai ULID string dan
@@ -49,7 +94,13 @@ class MyAdoption {
   /// URL foto untuk data tiruan. Data API hanya membawa media_id.
   final String? catPhotoUrl;
   final DateTime? pickedUpAt;
+
+  /// Akhir tiga bulan kalender pertama. Setelah lewat, pengembalian biasa.
+  final DateTime? trialEndsAt;
   final List<MyFollowupPeriod> followups;
+
+  /// Pengajuan pengembalian terakhir, null bila belum pernah mengajukan.
+  final MyReturnRequest? latestReturn;
 
   const MyAdoption({
     required this.id,
@@ -60,7 +111,9 @@ class MyAdoption {
     this.catPhotoMediaId,
     this.catPhotoUrl,
     this.pickedUpAt,
+    this.trialEndsAt,
     this.followups = const [],
+    this.latestReturn,
   });
 
   /// Mengembalikan null bila status tidak dikenali, supaya tidak ditampilkan
@@ -100,7 +153,9 @@ class MyAdoption {
       catGender: cat['gender']?.toString().trim().toUpperCase(),
       catPhotoMediaId: _nonEmpty(cat['primary_photo_media_id']),
       pickedUpAt: _parseTime(json['picked_up_at']),
+      trialEndsAt: _parseTime(json['trial_ends_at']),
       followups: List.unmodifiable(schedule),
+      latestReturn: MyReturnRequest.tryParse(json['latest_return']),
     );
   }
 
@@ -121,8 +176,30 @@ class MyAdoption {
         catPhotoMediaId: catPhotoMediaId,
         catPhotoUrl: url,
         pickedUpAt: pickedUpAt,
+        trialEndsAt: trialEndsAt,
         followups: followups,
+        latestReturn: latestReturn,
       );
+
+  /// Sedang dalam proses pengembalian (diajukan, disetujui, atau bukti dikirim).
+  bool get isReturnInProgress =>
+      status == ActiveAdoptionStatus.RETURN_REQUESTED ||
+      status == ActiveAdoptionStatus.RETURN_APPROVED ||
+      status == ActiveAdoptionStatus.RETURN_EVIDENCE_PENDING;
+
+  /// Jenis pengembalian bila diajukan pada [now] (ADP-11). Server tetap
+  /// penentu akhirnya; tanpa trial_ends_at dianggap jalur darurat, sama
+  /// dengan ReturnController di backend.
+  ReturnType returnTypeAt(DateTime now) =>
+      trialEndsAt != null && now.isAfter(trialEndsAt!)
+          ? ReturnType.REGULAR
+          : ReturnType.EMERGENCY;
+
+  /// Admin meminta bukti baru: status kembali RETURN_APPROVED padahal bukti
+  /// sudah pernah dikirim.
+  bool get isNewEvidenceRequested =>
+      status == ActiveAdoptionStatus.RETURN_APPROVED &&
+      latestReturn?.evidenceSubmittedAt != null;
 
   String? get genderLabel => switch (catGender) {
         'MALE' => 'Jantan',

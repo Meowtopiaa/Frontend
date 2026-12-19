@@ -154,11 +154,8 @@ class _AdoptionFollowupPageState extends State<AdoptionFollowupPage> {
 
     return Scaffold(
       backgroundColor: AdoptionTheme.pageBg,
-      appBar: AppBar(
-        backgroundColor: AdoptionTheme.pageBg,
-        elevation: 0,
-        surfaceTintColor: Colors.transparent,
-        title: const Text('Laporan kondisi', style: AdoptionTheme.titleStyle),
+      appBar: const AdoptionAppBar(
+        title: 'Laporan kondisi',
       ),
       body: provider.isLoading && followups.isEmpty
           ? const LoadingIndicator(message: 'Memuat laporan...')

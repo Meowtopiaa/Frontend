@@ -1,8 +1,13 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/constants/app_constants.dart';
+import '../../../core/theme/meow_style.dart';
+import '../../../core/widgets/cat_companion_widget.dart';
 import '../../../core/widgets/loading_indicator.dart';
+import '../../../core/widgets/meow_widgets.dart';
 import '../data/adoption_catalog_model.dart';
 import '../logic/adoption_provider.dart';
 import 'adoption_theme.dart';
@@ -34,30 +39,14 @@ class _AdoptionCatalogPageState extends State<AdoptionCatalogPage> {
 
     return Scaffold(
       backgroundColor: AdoptionTheme.pageBg,
-      appBar: AppBar(
-        backgroundColor: AdoptionTheme.pageBg,
-        elevation: 0,
-        surfaceTintColor: Colors.transparent,
-        leading: IconButton(
-          tooltip: 'Kembali',
-          icon: const Icon(Icons.arrow_back_rounded),
-          onPressed: () =>
-              context.canPop() ? context.pop() : context.go('/home'),
-        ),
-        title: const Text('Adopsi', style: AdoptionTheme.titleStyle),
-        centerTitle: false,
+      appBar: AdoptionAppBar(
+        title: 'Adopsi',
         actions: [
-          IconButton(
-            icon: const Icon(Icons.receipt_long_outlined, size: 22),
+          AdoptionAppBarAction(
+            icon: Icons.receipt_long_rounded,
             tooltip: 'Riwayat pengajuan',
             onPressed: () => _showApplicationsSheet(context, provider),
           ),
-          IconButton(
-            icon: const Icon(Icons.pets_outlined, size: 22),
-            tooltip: 'Kucing saya',
-            onPressed: () => context.push('/adoption/my-cats'),
-          ),
-          const SizedBox(width: 4),
         ],
       ),
       body: AdoptionBackground(
@@ -69,10 +58,30 @@ class _AdoptionCatalogPageState extends State<AdoptionCatalogPage> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 1080),
               child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
                 padding: adoptionScrollPadding(context),
                 children: [
-                  _buildIntro(context),
-                  const SizedBox(height: 4),
+                  AdoptionHeroCard(
+                    title: 'Cari teman di rumah',
+                    message: 'Kucing di sini sudah dicek pengurus adopsi. '
+                        'Isi form kelayakan dulu sebelum mengambil kucing.',
+                    action: AdoptionHeroButton(
+                      label: 'Isi form kelayakan',
+                      icon: Icons.arrow_forward_rounded,
+                      onPressed: () => context.push('/adoption/apply'),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  _buildShortcuts(context, provider),
+                  const SizedBox(height: 24),
+                  AdoptionSectionHeading(
+                    'Siap diadopsi',
+                    trailing: provider.isCatalogLoading ||
+                            provider.catalogError != null
+                        ? null
+                        : '${cats.length} kucing',
+                  ),
+                  const SizedBox(height: 12),
                   _buildFilterRow(provider),
                   const SizedBox(height: 16),
                   if (provider.isCatalogLoading)
@@ -89,32 +98,36 @@ class _AdoptionCatalogPageState extends State<AdoptionCatalogPage> {
                     AdoptionEmptyState(
                       message: provider.catalogFilter.isEmpty
                           ? 'Belum ada kucing yang siap diadopsi'
-                          : 'Tidak ada kucing yang cocok dengan filter ini',
+                          : 'Tidak ada kucing yang cocok',
                       submessage: provider.catalogFilter.isEmpty
                           ? 'Cek lagi beberapa hari ke depan.'
-                          : 'Coba hapus filter untuk melihat semua kucing.',
+                          : 'Coba ganti atau hapus filternya.',
                     )
                   else
                     LayoutBuilder(
                       builder: (context, constraints) {
-                        const gap = 16.0;
+                        const gap = 14.0;
                         final width = constraints.maxWidth;
                         final columns = width >= 900
-                            ? 3
-                            : width >= 560
-                                ? 2
-                                : 1;
+                            ? 4
+                            : width >= 600
+                                ? 3
+                                : 2;
                         final itemWidth =
                             (width - gap * (columns - 1)) / columns;
                         return Wrap(
                           spacing: gap,
                           runSpacing: gap,
-                          children: cats
-                              .map((cat) => SizedBox(
-                                    width: itemWidth,
-                                    child: _CatCard(cat: cat),
-                                  ))
-                              .toList(),
+                          children: [
+                            for (final cat in cats)
+                              SizedBox(
+                                width: itemWidth,
+                                child: _CatCard(
+                                  cat: cat,
+                                  onTap: () => _showCatSheet(context, cat),
+                                ),
+                              ),
+                          ],
                         );
                       },
                     ),
@@ -127,25 +140,59 @@ class _AdoptionCatalogPageState extends State<AdoptionCatalogPage> {
     );
   }
 
-  Widget _buildIntro(BuildContext context) {
-    return AdoptionHeader(
-      overline: 'Adopsi kucing kampus',
-      title: 'Kucing yang mencari rumah',
-      subtitle: 'Semua kucing di sini sudah diperiksa pengurus adopsi. '
-          'Sebelum mengambil kucing, isi dulu form kelayakan.',
-      icon: Icons.favorite_rounded,
-      footer: SizedBox(
-        height: 40,
-        child: FilledButton(
-          style: AdoptionTheme.primaryButtonStyle.copyWith(
-            minimumSize: const WidgetStatePropertyAll(Size(0, 40)),
-            padding: const WidgetStatePropertyAll(
-              EdgeInsets.symmetric(horizontal: 18),
-            ),
-          ),
-          onPressed: () => context.push('/adoption/apply'),
-          child: const Text('Isi form kelayakan'),
-        ),
+  Widget _buildShortcuts(BuildContext context, AdoptionProvider provider) {
+    final tiles = [
+      AdoptionQuickTile(
+        icon: Icons.pets_rounded,
+        color: MeowStyle.rose,
+        title: 'Kucing saya',
+        subtitle: 'Laporan kondisi dan pengembalian',
+        onTap: () => context.push('/adoption/my-cats'),
+      ),
+      AdoptionQuickTile(
+        icon: Icons.assignment_turned_in_rounded,
+        color: MeowStyle.teal,
+        title: 'Status kelayakan',
+        subtitle: 'Riwayat form yang pernah dikirim',
+        onTap: () => _showApplicationsSheet(context, provider),
+      ),
+    ];
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 480) {
+          return Column(
+            children: [tiles[0], const SizedBox(height: 10), tiles[1]],
+          );
+        }
+        return Row(
+          children: [
+            Expanded(child: tiles[0]),
+            const SizedBox(width: 12),
+            Expanded(child: tiles[1]),
+          ],
+        );
+      },
+    );
+  }
+
+  /// Rincian kucing sebelum mengajukan. Kelayakan tidak mengikat kucing
+  /// (ADP-02); kucing dipilih saat pindai QR pengambilan.
+  void _showCatSheet(BuildContext context, AdoptionCatalogCat cat) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (ctx) => _CatSheet(
+        cat: cat,
+        onApply: () {
+          Navigator.pop(ctx);
+          context.push(
+            '/adoption/apply?cat_id=${Uri.encodeComponent(cat.id)}&name=${Uri.encodeComponent(cat.name)}',
+          );
+        },
       ),
     );
   }
@@ -160,39 +207,42 @@ class _AdoptionCatalogPageState extends State<AdoptionCatalogPage> {
       );
     }
 
-    Widget genderChip(String label, String value) => _FilterChip(
-          label: label,
-          selected: current.gender == value,
-          onTap: () => apply(
+    Widget pill(String label, bool selected, VoidCallback onTap) => Padding(
+          padding: const EdgeInsets.only(right: 8),
+          child: MeowFilterPill(label: label, selected: selected, onTap: onTap),
+        );
+
+    Widget genderPill(String label, String value) => pill(
+          label,
+          current.gender == value,
+          () => apply(
             gender: current.gender == value ? null : value,
             ageGroup: current.ageGroup,
           ),
         );
 
-    Widget ageChip(String label, String value) => _FilterChip(
-          label: label,
-          selected: current.ageGroup == value,
-          onTap: () => apply(
+    Widget agePill(String label, String value) => pill(
+          label,
+          current.ageGroup == value,
+          () => apply(
             gender: current.gender,
             ageGroup: current.ageGroup == value ? null : value,
           ),
         );
 
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        _FilterChip(
-          label: 'Semua',
-          selected: current.isEmpty,
-          onTap: () => apply(),
-        ),
-        genderChip('Jantan', 'MALE'),
-        genderChip('Betina', 'FEMALE'),
-        ageChip('Anak', 'KITTEN'),
-        ageChip('Dewasa', 'ADULT'),
-        ageChip('Lansia', 'SENIOR'),
-      ],
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      clipBehavior: Clip.none,
+      child: Row(
+        children: [
+          pill('Semua', current.isEmpty, () => apply()),
+          genderPill('Jantan', 'MALE'),
+          genderPill('Betina', 'FEMALE'),
+          agePill('Anak', 'KITTEN'),
+          agePill('Dewasa', 'ADULT'),
+          agePill('Lansia', 'SENIOR'),
+        ],
+      ),
     );
   }
 
@@ -287,133 +337,137 @@ class _AdoptionCatalogPageState extends State<AdoptionCatalogPage> {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// FILTER CHIP
+// KARTU KUCING: foto penuh dengan nama di bawah, seperti kartu kucing Beranda
 // ─────────────────────────────────────────────────────────────────────────────
 
-class _FilterChip extends StatelessWidget {
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
+String? _demoAsset(AdoptionCatalogCat cat) =>
+    (cat.photoUrl == null || cat.photoUrl!.isEmpty) && AppConstants.demoMode
+        ? adoptionDemoCatAsset(cat.name, cat.colorPattern)
+        : null;
 
-  const _FilterChip({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return ChoiceChip(
-      label: Text(label),
-      selected: selected,
-      onSelected: (_) => onTap(),
-      showCheckmark: false,
-      labelStyle: AdoptionTheme.bodyStyle.copyWith(
-        color: selected ? Colors.white : AdoptionTheme.textMain,
-        fontWeight: FontWeight.w500,
-      ),
-      backgroundColor: AdoptionTheme.glassBg,
-      selectedColor: AdoptionTheme.accent,
-      side: BorderSide(
-        color: selected ? AdoptionTheme.accent : Colors.white,
-      ),
-      shape: const StadiumBorder(),
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-    );
-  }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// KARTU KUCING (seluruh kartu bisa diketuk)
-// ─────────────────────────────────────────────────────────────────────────────
+String _catMeta(AdoptionCatalogCat cat) => [
+      if (cat.ageLabel != null) cat.ageLabel!,
+      if (cat.isSterilized == true) 'Steril',
+    ].join(' · ');
 
 class _CatCard extends StatelessWidget {
   final AdoptionCatalogCat cat;
+  final VoidCallback onTap;
 
-  const _CatCard({required this.cat});
+  const _CatCard({required this.cat, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
-    final meta =
-        [cat.genderLabel, if (cat.ageLabel != null) cat.ageLabel!].join(', ');
-    final traits = <String>[
-      if (cat.colorPattern != null) cat.colorPattern!,
-      if (cat.isSterilized == true) 'Sudah steril',
-    ];
+    final meta = _catMeta(cat);
+    final asset = _demoAsset(cat);
+    final hasPhoto = cat.photoUrl != null && cat.photoUrl!.isNotEmpty;
 
-    // Kartu membuka form kelayakan dengan nama kucing sebagai konteks.
-    // Kelayakan tidak mengikat kucing (ADP-02); kucing dipilih saat pindai QR pengambilan.
-    void open() => context.push(
-          '/adoption/apply?cat_id=${Uri.encodeComponent(cat.id)}&name=${Uri.encodeComponent(cat.name)}',
-        );
-
-    return Container(
-      decoration: AdoptionTheme.cardDecoration,
-      clipBehavior: Clip.antiAlias,
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: open,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              CatPhotoBox(
-                photoUrl: cat.photoUrl,
-                borderRadius: BorderRadius.zero,
+    return Semantics(
+      button: true,
+      label: '${cat.name}, ${cat.genderLabel}${meta.isEmpty ? '' : ', $meta'}',
+      excludeSemantics: true,
+      child: AspectRatio(
+        aspectRatio: .76,
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(24),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x181F150E),
+                blurRadius: 14,
+                offset: Offset(0, 6),
               ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(24),
+            child: Material(
+              color: AdoptionTheme.photoBg,
+              child: InkWell(
+                onTap: onTap,
+                child: Stack(
+                  fit: StackFit.expand,
                   children: [
-                    Text(
-                      cat.name,
-                      style: AdoptionTheme.titleStyle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      meta,
-                      style: AdoptionTheme.bodyStyle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    if (cat.description != null) ...[
-                      const SizedBox(height: 8),
-                      Text(
-                        cat.description!,
-                        style: AdoptionTheme.bodyStyle.copyWith(
-                          color: AdoptionTheme.textMain,
-                        ),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
+                    if (hasPhoto)
+                      CachedNetworkImage(
+                        imageUrl: cat.photoUrl!,
+                        fit: BoxFit.cover,
+                        memCacheWidth: 480,
+                        errorWidget: (_, __, ___) =>
+                            const AdoptionPhotoPlaceholder(),
+                      )
+                    else if (asset != null)
+                      Image.asset(asset, fit: BoxFit.cover, cacheWidth: 480)
+                    else
+                      const Padding(
+                        padding: EdgeInsets.only(bottom: 40),
+                        child: AdoptionPhotoPlaceholder(iconSize: 40),
                       ),
-                    ],
-                    if (traits.isNotEmpty) ...[
-                      const SizedBox(height: 10),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        children:
-                            traits.map((t) => _TagChip(label: t)).toList(),
-                      ),
-                    ],
-                    const SizedBox(height: 14),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: Text(
-                        'Ajukan adopsi',
-                        style: AdoptionTheme.bodyStyle.copyWith(
-                          color: AdoptionTheme.accentDark,
-                          fontWeight: FontWeight.w600,
+                    const IgnorePointer(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              Color(0x12000000),
+                              Colors.transparent,
+                              Color(0x451A120B),
+                              Color(0xE01A120B),
+                            ],
+                            stops: [0, .42, .68, 1],
+                          ),
                         ),
+                      ),
+                    ),
+                    if (cat.gender == 'MALE' || cat.gender == 'FEMALE')
+                      Positioned(
+                        top: 10,
+                        right: 10,
+                        child: _GenderBadge(female: cat.gender == 'FEMALE'),
+                      ),
+                    Positioned(
+                      left: 13,
+                      right: 13,
+                      bottom: 13,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            cat.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontFamily: 'Inter',
+                              fontSize: 17,
+                              fontWeight: FontWeight.w800,
+                              color: Colors.white,
+                              letterSpacing: -.4,
+                              height: 1.15,
+                            ),
+                          ),
+                          if (meta.isNotEmpty) ...[
+                            const SizedBox(height: 3),
+                            Text(
+                              meta,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontFamily: 'Inter',
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w500,
+                                color: Color(0xFFF3E7DC),
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                     ),
                   ],
                 ),
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -421,23 +475,121 @@ class _CatCard extends StatelessWidget {
   }
 }
 
-class _TagChip extends StatelessWidget {
-  final String label;
+class _GenderBadge extends StatelessWidget {
+  final bool female;
 
-  const _TagChip({required this.label});
+  const _GenderBadge({required this.female});
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: const BoxDecoration(
-        color: AdoptionTheme.chipBg,
-        borderRadius: AdoptionTheme.borderPill,
+      width: 28,
+      height: 28,
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: .9),
+        shape: BoxShape.circle,
       ),
-      child: Text(
-        label,
-        style:
-            AdoptionTheme.captionStyle.copyWith(color: AdoptionTheme.textSub),
+      child: Icon(
+        female ? Icons.female_rounded : Icons.male_rounded,
+        size: 16,
+        color: female ? const Color(0xFFE11D48) : const Color(0xFF2563EB),
+      ),
+    );
+  }
+}
+
+/// Lembar rincian kucing: foto, sifat, ciri, lalu tombol ajukan.
+class _CatSheet extends StatelessWidget {
+  final AdoptionCatalogCat cat;
+  final VoidCallback onApply;
+
+  const _CatSheet({required this.cat, required this.onApply});
+
+  @override
+  Widget build(BuildContext context) {
+    final facts = <(IconData, String)>[
+      (
+        cat.gender == 'FEMALE' ? Icons.female_rounded : Icons.male_rounded,
+        cat.genderLabel,
+      ),
+      if (cat.ageLabel != null) (Icons.cake_outlined, cat.ageLabel!),
+      if (cat.colorPattern != null) (Icons.palette_outlined, cat.colorPattern!),
+      if (cat.isSterilized == true)
+        (Icons.health_and_safety_outlined, 'Sudah steril'),
+    ];
+
+    return SafeArea(
+      top: false,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * .88,
+        ),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AdoptionTheme.divider,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              CatPhotoBox(
+                photoUrl: cat.photoUrl,
+                fallbackAsset: _demoAsset(cat),
+                aspectRatio: 16 / 10,
+                borderRadius: BorderRadius.circular(22),
+              ),
+              const SizedBox(height: 16),
+              Text(cat.name, style: AdoptionTheme.headlineStyle),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final (icon, label) in facts)
+                    MeowPill(
+                      label,
+                      icon: icon,
+                      color: AdoptionTheme.photoBg,
+                      foreground: AdoptionTheme.textSub,
+                    ),
+                ],
+              ),
+              if (cat.description != null) ...[
+                const SizedBox(height: 14),
+                Text(
+                  cat.description!,
+                  style: AdoptionTheme.bodyStyle.copyWith(
+                    color: AdoptionTheme.textMain,
+                    fontSize: 14,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 16),
+              const AdoptionBanner(
+                icon: Icons.info_outline_rounded,
+                message: 'Form kelayakan tidak mengikat kucing ini. Kucing '
+                    'dipilih saat kamu memindai QR kalungnya di pos adopsi.',
+              ),
+              const SizedBox(height: 18),
+              SizedBox(
+                width: double.infinity,
+                child: AdoptionPrimaryButton(
+                  label: 'Ajukan adopsi',
+                  icon: Icons.favorite_rounded,
+                  onPressed: onApply,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

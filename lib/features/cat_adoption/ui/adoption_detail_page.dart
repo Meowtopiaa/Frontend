@@ -38,11 +38,8 @@ class _AdoptionDetailPageState extends State<AdoptionDetailPage> {
           orElse: () => null,
         );
 
-    final appBar = AppBar(
-      backgroundColor: AdoptionTheme.pageBg,
-      elevation: 0,
-      surfaceTintColor: Colors.transparent,
-      title: const Text('Status pengajuan', style: AdoptionTheme.titleStyle),
+    const appBar = AdoptionAppBar(
+      title: 'Status pengajuan',
     );
 
     if (application == null) {
@@ -71,7 +68,7 @@ class _AdoptionDetailPageState extends State<AdoptionDetailPage> {
             overline: 'Pengajuan kelayakan',
             title: catName,
             subtitle: 'Diajukan oleh ${app.applicantName}',
-            icon: Icons.assignment_outlined,
+            icon: Icons.assignment_rounded,
             footer: ApplicationStatusBadge(status: app.status),
           ),
           AdoptionSection(

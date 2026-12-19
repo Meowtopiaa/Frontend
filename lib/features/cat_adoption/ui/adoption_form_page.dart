@@ -232,11 +232,8 @@ class _AdoptionFormPageState extends State<AdoptionFormPage> {
 
     return Scaffold(
       backgroundColor: AdoptionTheme.pageBg,
-      appBar: AppBar(
-        backgroundColor: AdoptionTheme.pageBg,
-        elevation: 0,
-        surfaceTintColor: Colors.transparent,
-        title: const Text('Form kelayakan', style: AdoptionTheme.titleStyle),
+      appBar: const AdoptionAppBar(
+        title: 'Form kelayakan',
       ),
       body: Form(
         key: _formKey,

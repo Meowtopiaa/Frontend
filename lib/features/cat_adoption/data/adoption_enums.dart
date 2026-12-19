@@ -254,6 +254,26 @@ enum ReturnReasonType {
   }
 }
 
+/// Jenis pengembalian yang ditentukan server dari trial_ends_at (ADP-11).
+enum ReturnType {
+  REGULAR,
+  EMERGENCY;
+
+  String get labelId => switch (this) {
+        ReturnType.REGULAR => 'Pengembalian biasa',
+        ReturnType.EMERGENCY => 'Pengembalian darurat',
+      };
+}
+
+/// Status pengajuan pengembalian di server (adoption_returns.status).
+enum ReturnRequestStatus {
+  PENDING,
+  APPROVED,
+  CHANGES_REQUESTED,
+  REJECTED,
+  VERIFIED,
+}
+
 /// Status Penguncian Kucing saat Pickup (PRD ADP-07)
 enum PickupLockStatus {
   HELD,

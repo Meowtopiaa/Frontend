@@ -2,9 +2,11 @@
 /// Berdasarkan PRD v1.1 dan Keputusan Tiket EN-8
 library adoption_constants;
 
-/// Q4: Pengembalian fisik ke kampus nonaktif (adoption.return_enabled=false)
-/// Disimpan sebagai SATU konstanta agar mudah diubah untuk uji tampilan aktif
-const bool kAdoptionReturnEnabled = false;
+/// Q4: Pengembalian di data tiruan (mode demo). Jalur API tidak memakai
+/// konstanta ini: tombol mengikuti meta.return_enabled dari server, yang
+/// bawaannya mati (adoption.return_enabled=false) sampai pengelola membukanya.
+/// Di demo dibuka supaya alur pengembalian bisa dicoba.
+const bool kAdoptionReturnEnabled = true;
 
 /// Q3: Versi lembar komitmen adopter
 const String kCommitmentVersion = 'v1.0';

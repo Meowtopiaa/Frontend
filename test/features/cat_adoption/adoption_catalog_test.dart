@@ -1,10 +1,13 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meowtopia/core/network/api_exception.dart';
 import 'package:meowtopia/features/cat_adoption/data/adoption_catalog_model.dart';
 import 'package:meowtopia/features/cat_adoption/data/adoption_catalog_repository.dart';
 import 'package:meowtopia/features/cat_adoption/data/mock_adoption_repository.dart';
 import 'package:meowtopia/features/cat_adoption/logic/adoption_provider.dart';
+import 'package:meowtopia/features/cat_adoption/ui/adoption_catalog_page.dart';
+import 'package:provider/provider.dart';
 
 /// EN-12: katalog kucing READY tanpa data pribadi.
 void main() {
@@ -222,6 +225,79 @@ void main() {
       expect(provider.isCatalogLoading, isFalse);
     });
   });
+
+  _CatalogWidgetTests.register();
+}
+
+class _CatalogWidgetTests {
+  static void register() {
+    group('Halaman katalog', () {
+      Future<AdoptionProvider> pumpCatalog(WidgetTester tester) async {
+        tester.view.physicalSize = const Size(1200, 2400);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+        late AdoptionProvider provider;
+        await tester.runAsync(() async {
+          provider = AdoptionProvider(
+            catalogRepository: _FakeCatalog(const [
+              AdoptionCatalogCat(
+                id: 'a',
+                name: 'Miko',
+                gender: 'MALE',
+                ageGroup: 'ADULT',
+                isSterilized: true,
+                description: 'Suka dibelai.',
+              ),
+              AdoptionCatalogCat(
+                  id: 'b', name: 'Luna', gender: 'FEMALE', ageGroup: 'KITTEN'),
+            ]),
+          );
+          await provider.fetchInitialData();
+        });
+        await tester.pumpWidget(
+          ChangeNotifierProvider<AdoptionProvider>.value(
+            value: provider,
+            child: const MaterialApp(home: AdoptionCatalogPage()),
+          ),
+        );
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pumpAndSettle();
+        return provider;
+      }
+
+      testWidgets('kartu kucing tampil dengan jumlah dan ringkasan',
+          (tester) async {
+        await pumpCatalog(tester);
+
+        expect(find.text('Siap diadopsi'), findsOneWidget);
+        expect(find.text('2 kucing'), findsOneWidget);
+        expect(find.text('Miko'), findsOneWidget);
+        expect(find.text('Dewasa · Steril'), findsOneWidget);
+      });
+
+      testWidgets('mengetuk kartu membuka rincian dengan tombol ajukan',
+          (tester) async {
+        await pumpCatalog(tester);
+
+        await tester.tap(find.text('Miko'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Suka dibelai.'), findsOneWidget);
+        expect(find.text('Ajukan adopsi'), findsOneWidget);
+      });
+
+      testWidgets('filter tanpa hasil menampilkan pesan kosong',
+          (tester) async {
+        final provider = await pumpCatalog(tester);
+
+        provider.setCatalogFilter(
+            const AdoptionCatalogFilter(gender: 'MALE', ageGroup: 'SENIOR'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Tidak ada kucing yang cocok'), findsOneWidget);
+      });
+    });
+  }
 }
 
 class _FakeCatalog implements AdoptionCatalogRepository {

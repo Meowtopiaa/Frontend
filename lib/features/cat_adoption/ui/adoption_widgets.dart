@@ -1,6 +1,11 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../core/theme/meow_style.dart';
+import '../../../core/widgets/feature_shortcuts.dart';
+import '../../../core/widgets/meow_widgets.dart';
 import '../data/adoption_enums.dart';
 import 'adoption_theme.dart';
 
@@ -145,7 +150,7 @@ class AdoptionSection extends StatelessWidget {
             Row(
               children: [
                 Expanded(
-                    child: Text(title, style: AdoptionTheme.subtitleStyle)),
+                    child: Text(title, style: AdoptionTheme.sectionTitleStyle)),
                 if (trailing != null) trailing!,
               ],
             ),
@@ -196,7 +201,7 @@ class AdoptionInfoRow extends StatelessWidget {
   }
 }
 
-/// Latar gradasi peach ke mint, sama dengan MeowPage milik Core.
+/// Latar krem dengan semburat oranye di atas, sama dengan MeowPage milik Core.
 class AdoptionBackground extends StatelessWidget {
   final Widget child;
 
@@ -246,7 +251,75 @@ class AdoptionPageBody extends StatelessWidget {
   }
 }
 
-/// Header halaman adopsi: panel peach dengan jejak kaki kucing samar.
+/// App bar halaman adopsi, sama dengan MeowPage: judul rata kiri dan tombol
+/// kembali bulat. Tanpa riwayat navigasi, kembali ke Beranda.
+class AdoptionAppBar extends StatelessWidget implements PreferredSizeWidget {
+  final String title;
+  final List<Widget>? actions;
+
+  const AdoptionAppBar({super.key, required this.title, this.actions});
+
+  @override
+  Size get preferredSize => const Size.fromHeight(kToolbarHeight);
+
+  @override
+  Widget build(BuildContext context) {
+    return AppBar(
+      backgroundColor: AdoptionTheme.pageBg,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      scrolledUnderElevation: 0.5,
+      automaticallyImplyLeading: false,
+      leadingWidth: 60,
+      titleSpacing: 12,
+      leading: Padding(
+        padding: const EdgeInsets.only(left: 20),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: MeowCircleButton(
+            tooltip: 'Kembali',
+            icon: Icons.arrow_back_rounded,
+            onTap: () => context.canPop() ? context.pop() : context.go('/home'),
+          ),
+        ),
+      ),
+      title: Text(title, style: AdoptionTheme.appBarTitleStyle),
+      centerTitle: false,
+      actions: actions == null
+          ? null
+          : [
+              for (final action in actions!)
+                Padding(
+                  padding: const EdgeInsets.only(left: 8),
+                  child: action,
+                ),
+              const SizedBox(width: 20),
+            ],
+    );
+  }
+}
+
+/// Tombol ikon bulat untuk aksi di [AdoptionAppBar].
+class AdoptionAppBarAction extends StatelessWidget {
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onPressed;
+
+  const AdoptionAppBarAction({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return MeowCircleButton(tooltip: tooltip, icon: icon, onTap: onPressed);
+  }
+}
+
+/// Kartu ringkasan di atas halaman adopsi, sama gayanya dengan kartu
+/// ringkasan Spot Makan: ikon timbul warna Adopsi lalu judul dan keterangan.
 class AdoptionHeader extends StatelessWidget {
   final String title;
   final String? subtitle;
@@ -267,105 +340,352 @@ class AdoptionHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.only(bottom: AdoptionTheme.sp16),
-      child: ClipRRect(
-        borderRadius: AdoptionTheme.borderLg,
-        child: DecoratedBox(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [Color(0xFFFFDFCC), Color(0xFFFFF2EA)],
-            ),
-          ),
-          child: Stack(
-            children: [
-              const Positioned.fill(child: _PawPattern()),
-              Padding(
-                padding: const EdgeInsets.all(20),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if (overline != null) ...[
-                            Text(
-                              overline!,
-                              style: AdoptionTheme.captionStyle.copyWith(
-                                color: AdoptionTheme.accentDark,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                          ],
-                          Text(title, style: AdoptionTheme.headlineStyle),
-                          if (subtitle != null) ...[
-                            const SizedBox(height: 6),
-                            Text(subtitle!, style: AdoptionTheme.bodyStyle),
-                          ],
-                          if (footer != null) ...[
-                            const SizedBox(height: 12),
-                            footer!,
-                          ],
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Container(
-                      width: 46,
-                      height: 46,
-                      decoration: const BoxDecoration(
-                        color: Colors.white,
-                        shape: BoxShape.circle,
-                      ),
-                      child:
-                          Icon(icon, color: AdoptionTheme.accentDark, size: 22),
-                    ),
-                  ],
-                ),
+      child: Container(
+        width: double.infinity,
+        padding: AdoptionTheme.padCard,
+        decoration: AdoptionTheme.cardDecoration,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ExcludeSemantics(
+              child: FeatureArtwork.custom(
+                icon: icon,
+                color: MeowStyle.rose,
+                size: 48,
               ),
-            ],
-          ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (overline != null) ...[
+                    Text(
+                      overline!,
+                      style: AdoptionTheme.captionStyle.copyWith(
+                        color: AdoptionTheme.accentDark,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                  ],
+                  Text(
+                    title,
+                    style: AdoptionTheme.headlineStyle.copyWith(fontSize: 20),
+                  ),
+                  if (subtitle != null) ...[
+                    const SizedBox(height: 4),
+                    Text(subtitle!, style: AdoptionTheme.bodyStyle),
+                  ],
+                  if (footer != null) ...[
+                    const SizedBox(height: 12),
+                    footer!,
+                  ],
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-/// Jejak kaki kucing samar sebagai hiasan header. Tidak dibaca pembaca layar.
-class _PawPattern extends StatelessWidget {
-  const _PawPattern();
+/// Kartu sambutan oranye dengan maskot, sama gayanya dengan kartu utama di
+/// Beranda. Dipakai di halaman utama Adopsi dan Kucing Saya.
+class AdoptionHeroCard extends StatelessWidget {
+  final String title;
+  final String message;
+  final Widget? action;
+  final String mascotAsset;
 
-  // (posisi x 0..1, posisi y 0..1, ukuran, rotasi dalam radian)
-  static const _paws = <(double, double, double, double)>[
-    (0.60, 0.12, 24, -0.4),
-    (0.72, 0.62, 34, 0.3),
-    (0.86, 0.16, 22, 0.6),
-    (0.94, 0.78, 28, -0.2),
-    (0.48, 0.86, 18, 0.5),
-  ];
+  const AdoptionHeroCard({
+    super.key,
+    required this.title,
+    required this.message,
+    this.action,
+    this.mascotAsset = 'assets/images/mascot_cartoon_happy.png',
+  });
 
   @override
   Widget build(BuildContext context) {
-    return ExcludeSemantics(
-      child: LayoutBuilder(
-        builder: (context, c) => Stack(
-          children: [
-            for (final (x, y, size, angle) in _paws)
-              Positioned(
-                left: c.maxWidth * x - size / 2,
-                top: c.maxHeight * y - size / 2,
-                child: Transform.rotate(
-                  angle: angle,
-                  child: Icon(
-                    Icons.pets_rounded,
-                    size: size,
-                    color: AdoptionTheme.accent.withValues(alpha: 0.10),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compact = constraints.maxWidth < 360;
+        final mascot = constraints.maxWidth < 300
+            ? 72.0
+            : compact
+                ? 92.0
+                : 124.0;
+        return Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(28),
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Color(0xFFFFA94D),
+                Color(0xFFFF8A34),
+                AdoptionTheme.accent
+              ],
+              stops: [0, .55, 1],
+            ),
+            border: Border.all(
+                color: Colors.white.withValues(alpha: .72), width: 1.4),
+            boxShadow: const [
+              BoxShadow(
+                  color: Color(0x2CF97316),
+                  blurRadius: 24,
+                  offset: Offset(0, 10)),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(28),
+            child: Stack(
+              children: [
+                Positioned(
+                  left: -32,
+                  top: -36,
+                  child: Container(
+                    width: 132,
+                    height: 132,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Colors.white.withValues(alpha: .14),
+                    ),
                   ),
                 ),
-              ),
+                Positioned(
+                  right: -24,
+                  bottom: -28,
+                  child: Container(
+                    width: 180,
+                    height: 180,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: RadialGradient(colors: [
+                        Colors.white.withValues(alpha: .34),
+                        Colors.white.withValues(alpha: 0),
+                      ]),
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: EdgeInsets.fromLTRB(compact ? 18 : 22, 20, 8, 0),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: 20),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                title,
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontFamily: 'Inter',
+                                  fontSize: compact ? 21 : 24,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: -.6,
+                                  height: 1.15,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                message,
+                                style: const TextStyle(
+                                  color: Color(0xFFFFF6EE),
+                                  fontFamily: 'Inter',
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w500,
+                                  height: 1.45,
+                                ),
+                              ),
+                              if (action != null) ...[
+                                const SizedBox(height: 14),
+                                action!,
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                      ExcludeSemantics(
+                        child: Image.asset(
+                          mascotAsset,
+                          width: mascot,
+                          height: mascot,
+                          fit: BoxFit.contain,
+                          errorBuilder: (_, __, ___) => SizedBox(width: mascot),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Tombol putih di atas kartu oranye.
+class AdoptionHeroButton extends StatelessWidget {
+  final String label;
+  final VoidCallback? onPressed;
+  final IconData? icon;
+
+  const AdoptionHeroButton({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.icon,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return FilledButton(
+      onPressed: onPressed,
+      style: FilledButton.styleFrom(
+        backgroundColor: Colors.white,
+        foregroundColor: AdoptionTheme.accentDark,
+        elevation: 0,
+        minimumSize: const Size(0, 40),
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        shape: const StadiumBorder(),
+        textStyle: const TextStyle(
+          fontFamily: 'Inter',
+          fontSize: 13.5,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+          ),
+          if (icon != null) ...[
+            const SizedBox(width: 6),
+            Icon(icon, size: 17),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Judul bagian di luar kartu, seperti "Daftar spot" di Spot Makan.
+class AdoptionSectionHeading extends StatelessWidget {
+  final String title;
+  final String? trailing;
+
+  const AdoptionSectionHeading(this.title, {super.key, this.trailing});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Expanded(
+          child: Text(
+            title,
+            style: const TextStyle(
+              fontFamily: 'Inter',
+              fontSize: 17,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -.35,
+              color: AdoptionTheme.textMain,
+            ),
+          ),
+        ),
+        if (trailing != null)
+          Text(
+            trailing!,
+            style: const TextStyle(
+              fontFamily: 'Inter',
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              color: AdoptionTheme.textHint,
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// Kartu pintasan kecil berikon, seperti kartu ringkasan di Beranda.
+class AdoptionQuickTile extends StatelessWidget {
+  final IconData icon;
+  final Color color;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  const AdoptionQuickTile({
+    super.key,
+    required this.icon,
+    required this.color,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: AdoptionTheme.cardDecoration.copyWith(
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(20),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 14, 12, 14),
+            child: Row(
+              children: [
+                ExcludeSemantics(
+                  child:
+                      FeatureArtwork.custom(icon: icon, color: color, size: 40),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontFamily: 'Inter',
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w700,
+                          color: AdoptionTheme.textMain,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: AdoptionTheme.captionStyle,
+                      ),
+                    ],
+                  ),
+                ),
+                const Icon(Icons.chevron_right_rounded,
+                    size: 20, color: AdoptionTheme.textHint),
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -376,45 +696,94 @@ class _PawPattern extends StatelessWidget {
 // FOTO KUCING
 // ═══════════════════════════════════════════════════════════════════════════
 
-/// Foto kucing rasio 4:3. [photoUrl] kosong menampilkan latar polos.
+/// Foto contoh untuk kucing tiruan di mode demo, dipilih dari nama dan
+/// warna bulu. Di jalur API tidak dipakai supaya tidak menampilkan kucing lain.
+String adoptionDemoCatAsset(String name, [String? colorPattern]) {
+  final hay = '${colorPattern ?? ''} $name'.toLowerCase();
+  if (hay.contains('calico') || hay.contains('miko')) {
+    return 'assets/images/figma/mochi.png';
+  }
+  if (hay.contains('tuxedo') || hay.contains('hitam')) {
+    return 'assets/images/cat_hitam_happy.png';
+  }
+  if (hay.contains('putih') || hay.contains('luna')) {
+    return 'assets/images/cat_putih_happy.png';
+  }
+  if (hay.contains('abu') || hay.contains('tabby') || hay.contains('boni')) {
+    return 'assets/images/cat_photo_oyen.png';
+  }
+  return 'assets/images/figma/oyen.png';
+}
+
+/// Latar foto kosong: krem hangat dengan jejak kaki, sama dengan kartu
+/// kucing di Beranda.
+class AdoptionPhotoPlaceholder extends StatelessWidget {
+  final double iconSize;
+
+  const AdoptionPhotoPlaceholder({super.key, this.iconSize = 36});
+
+  @override
+  Widget build(BuildContext context) {
+    return ColoredBox(
+      color: AdoptionTheme.photoBg,
+      child: Center(
+        child: Icon(
+          Icons.pets_rounded,
+          size: iconSize,
+          color: AdoptionTheme.photoIcon,
+        ),
+      ),
+    );
+  }
+}
+
+/// Foto kucing. [photoUrl] kosong memakai [fallbackAsset] (mode demo) atau
+/// latar krem dengan jejak kaki.
 class CatPhotoBox extends StatelessWidget {
   final String? photoUrl;
+  final String? fallbackAsset;
   final BorderRadius? borderRadius;
   final double? height;
+  final double aspectRatio;
 
   const CatPhotoBox({
     super.key,
     this.photoUrl,
+    this.fallbackAsset,
     this.borderRadius,
     this.height,
+    this.aspectRatio = 4 / 3,
   });
 
   @override
   Widget build(BuildContext context) {
     final br = borderRadius ?? AdoptionTheme.borderPhoto;
-    final placeholder = Container(
-      decoration: BoxDecoration(color: AdoptionTheme.chipBg, borderRadius: br),
-      alignment: Alignment.center,
-      child: const Text('Belum ada foto', style: AdoptionTheme.captionStyle),
-    );
-
+    const placeholder = AdoptionPhotoPlaceholder();
     final hasUrl = photoUrl != null && photoUrl!.isNotEmpty;
-    if (!hasUrl) {
-      return AspectRatio(aspectRatio: 4 / 3, child: placeholder);
+
+    final Widget image;
+    if (hasUrl) {
+      image = CachedNetworkImage(
+        imageUrl: photoUrl!,
+        fit: BoxFit.cover,
+        height: height,
+        placeholder: (_, __) => const ColoredBox(color: AdoptionTheme.photoBg),
+        errorWidget: (_, __, ___) => placeholder,
+      );
+    } else if (fallbackAsset != null) {
+      image = Image.asset(
+        fallbackAsset!,
+        fit: BoxFit.cover,
+        cacheWidth: 480,
+        errorBuilder: (_, __, ___) => placeholder,
+      );
+    } else {
+      image = placeholder;
     }
 
     return ClipRRect(
       borderRadius: br,
-      child: AspectRatio(
-        aspectRatio: 4 / 3,
-        child: CachedNetworkImage(
-          imageUrl: photoUrl!,
-          fit: BoxFit.cover,
-          height: height,
-          placeholder: (_, __) => Container(color: AdoptionTheme.chipBg),
-          errorWidget: (_, __, ___) => placeholder,
-        ),
-      ),
+      child: AspectRatio(aspectRatio: aspectRatio, child: image),
     );
   }
 }
@@ -531,37 +900,52 @@ class AdoptionBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final body = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (title != null) ...[
+          Text(
+            title!,
+            style: AdoptionTheme.bodyStyle.copyWith(
+              color: _fg,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 2),
+        ],
+        Text(
+          message,
+          style:
+              AdoptionTheme.bodyStyle.copyWith(color: AdoptionTheme.textMain),
+        ),
+        if (action != null) ...[
+          const SizedBox(height: 10),
+          action!,
+        ],
+      ],
+    );
+
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
         color: _bg,
         borderRadius: AdoptionTheme.borderMd,
+        border: Border.all(color: _fg.withValues(alpha: .16)),
       ),
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (title != null) ...[
-            Text(
-              title!,
-              style: AdoptionTheme.bodyStyle.copyWith(
-                color: _fg,
-                fontWeight: FontWeight.w700,
-              ),
+      padding: const EdgeInsets.fromLTRB(14, 14, 16, 14),
+      child: icon == null
+          ? body
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 1),
+                  child: Icon(icon, size: 20, color: _fg),
+                ),
+                const SizedBox(width: 10),
+                Expanded(child: body),
+              ],
             ),
-            const SizedBox(height: 2),
-          ],
-          Text(
-            message,
-            style:
-                AdoptionTheme.bodyStyle.copyWith(color: AdoptionTheme.textMain),
-          ),
-          if (action != null) ...[
-            const SizedBox(height: 10),
-            action!,
-          ],
-        ],
-      ),
     );
   }
 }
@@ -581,19 +965,28 @@ class AdoptionEmptyState extends StatelessWidget {
     super.key,
     required this.message,
     this.submessage,
-    this.icon = Icons.pets_outlined,
+    this.icon = Icons.pets_rounded,
     this.action,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 8),
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: AdoptionTheme.sp16),
+      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 26),
+      decoration: AdoptionTheme.cardDecoration,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 32, color: AdoptionTheme.textHint),
-          const SizedBox(height: AdoptionTheme.sp12),
+          ExcludeSemantics(
+            child: FeatureArtwork.custom(
+              icon: icon,
+              color: MeowStyle.rose,
+              size: 56,
+            ),
+          ),
+          const SizedBox(height: AdoptionTheme.sp16),
           Text(
             message,
             style: AdoptionTheme.subtitleStyle,
@@ -636,9 +1029,14 @@ class AdoptionErrorState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.cloud_off_outlined,
-                size: 32, color: AdoptionTheme.textHint),
-            const SizedBox(height: AdoptionTheme.sp12),
+            const ExcludeSemantics(
+              child: FeatureArtwork.custom(
+                icon: Icons.cloud_off_rounded,
+                color: MeowStyle.orange,
+                size: 56,
+              ),
+            ),
+            const SizedBox(height: AdoptionTheme.sp16),
             const Text('Data belum bisa dimuat',
                 style: AdoptionTheme.subtitleStyle),
             const SizedBox(height: AdoptionTheme.sp4),

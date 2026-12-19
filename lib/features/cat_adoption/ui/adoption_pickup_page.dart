@@ -329,18 +329,15 @@ class _AdoptionPickupPageState extends State<AdoptionPickupPage> {
     final provider = context.watch<AdoptionProvider>();
     final lock = provider.currentPickupLock;
 
-    final appBar = AppBar(
-      backgroundColor: AdoptionTheme.pageBg,
-      elevation: 0,
-      surfaceTintColor: Colors.transparent,
-      title: const Text('Pengambilan kucing', style: AdoptionTheme.titleStyle),
+    const appBar = AdoptionAppBar(
+      title: 'Pengambilan kucing',
     );
 
     if (provider.isLoading && lock == null) {
-      return Scaffold(
+      return const Scaffold(
         backgroundColor: AdoptionTheme.pageBg,
         appBar: appBar,
-        body: const LoadingIndicator(message: 'Memeriksa penahanan...'),
+        body: LoadingIndicator(message: 'Memeriksa penahanan...'),
       );
     }
 

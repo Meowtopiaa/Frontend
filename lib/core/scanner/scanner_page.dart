@@ -82,6 +82,14 @@ class _ScannerPageState extends State<ScannerPage> {
           throw Exception('QR_WRONG_TYPE: Harap pindai QR kalung kucing Meowtopia.');
         }
         context.push('/cat-hunter/encounter', extra: {'cat_id': id, 'cat_code': data['code']});
+      } else if (widget.purpose == ScanPurpose.pickup ||
+          widget.purpose == ScanPurpose.returns) {
+        // Adopsi (ADP-06, ADP-12): kode kalung dikembalikan ke halaman
+        // pemanggil, server memeriksa ulang kecocokan kucingnya.
+        if (type != 'cat') {
+          throw Exception('QR_WRONG_TYPE: Harap pindai QR kalung kucing Meowtopia.');
+        }
+        Navigator.of(context).pop(trimmed);
       } else {
         // Default: Open cat profile or spot detail
         if (type == 'cat') {

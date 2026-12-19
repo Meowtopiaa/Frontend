@@ -8,7 +8,9 @@ import '../../../core/theme/meow_style.dart';
 ///
 /// Semua nilai diturunkan dari [MeowStyle] dan [AppConstants] supaya adopsi
 /// sejalan dengan fitur lain (Beranda, Spot Makan, Cat Hunter): oranye tim,
-/// latar gradasi peach ke mint, kartu kaca bersudut 24, tombol kapsul.
+/// latar krem dengan semburat oranye di atas, kartu putih bergaris hangat
+/// bersudut 24, tombol kapsul. Disamakan dengan desain ulang Beranda dan
+/// Spot Makan (MEOW-21): MeowPage, CatSurfaceCard, MeowButton.
 abstract final class AdoptionTheme {
   // Warna aksen (oranye tim)
   static const Color accent = MeowStyle.orange;
@@ -25,15 +27,19 @@ abstract final class AdoptionTheme {
       Color(0xD1FFFFFF); // putih 82%, sama dengan GlassCard
   static const Color chipBg = MeowStyle.lilac;
 
+  /// Latar foto kosong dan ikon jejak kaki, sama dengan kartu kucing Beranda.
+  static const Color photoBg = Color(0xFFF3EBE1);
+  static const Color photoIcon = Color(0xFFB58C6A);
+
   // Teks
   static const Color textMain = MeowStyle.ink;
   static const Color textSub = MeowStyle.brown;
   static const Color textHint = Color(0xFF75665B);
 
   // Garis
-  static const Color divider = Color(0xFFEDE6F0);
-  static const Color cardBorder = Colors.white;
-  static const Color inputBorder = Color(0xFFE2DCE6);
+  static const Color divider = Color(0xFFEBE2D7);
+  static const Color cardBorder = Color(0xFFEBE2D7);
+  static const Color inputBorder = Color(0xFFE3D8CC);
 
   // Status semantik (selalu dipasangkan dengan teks, tidak hanya warna)
   static const Color success = MeowStyle.green;
@@ -80,12 +86,24 @@ abstract final class AdoptionTheme {
   /// Lebar maksimum konten, sama dengan MeowPage.
   static const double maxContentWidth = 720;
 
+  /// Semburat oranye tipis di atas ke krem, sama dengan MeowPage.
+  static const Color bgTint = Color(0xFFFFF1E4);
+
   /// Gradasi latar halaman, sama dengan MeowPage.
   static const LinearGradient pageGradient = LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [bgPeach, pageBg, bgMint, pageBg],
-    stops: [0, .35, .7, 1],
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    colors: [bgTint, pageBg, pageBg],
+    stops: [0, .28, 1],
+  );
+
+  /// Judul app bar, sama dengan MeowPage.
+  static const TextStyle appBarTitleStyle = TextStyle(
+    fontSize: 18,
+    fontWeight: FontWeight.w700,
+    letterSpacing: -0.3,
+    color: textMain,
+    fontFamily: 'Inter',
   );
 
   // Tipografi (mengikuti ukuran di Beranda dan Spot Makan)
@@ -101,6 +119,16 @@ abstract final class AdoptionTheme {
   static const TextStyle titleStyle = TextStyle(
     fontSize: 17,
     fontWeight: FontWeight.w600,
+    color: textMain,
+    fontFamily: 'Inter',
+    height: 1.3,
+  );
+
+  /// Judul kartu bagian.
+  static const TextStyle sectionTitleStyle = TextStyle(
+    fontSize: 16.5,
+    fontWeight: FontWeight.w700,
+    letterSpacing: -.3,
     color: textMain,
     fontFamily: 'Inter',
     height: 1.3,
@@ -130,14 +158,14 @@ abstract final class AdoptionTheme {
     height: 1.4,
   );
 
-  // Dekorasi: kartu kaca seperti GlassCard.
+  // Dekorasi: kartu putih seperti CatSurfaceCard.
   static BoxDecoration get cardDecoration => BoxDecoration(
-        color: glassBg,
+        color: cardBg,
         borderRadius: borderLg,
-        border: Border.all(color: Colors.white, width: 1.2),
+        border: Border.all(color: cardBorder),
         boxShadow: const [
           BoxShadow(
-              color: Color(0x0F9D4300), blurRadius: 28, offset: Offset(0, 8)),
+              color: Color(0x07231914), blurRadius: 10, offset: Offset(0, 3)),
         ],
       );
 
@@ -154,26 +182,28 @@ abstract final class AdoptionTheme {
         foregroundColor: Colors.white,
         disabledBackgroundColor: chipBg,
         disabledForegroundColor: textHint,
-        minimumSize: const Size(0, 52),
-        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 15),
+        elevation: 0,
+        minimumSize: const Size(0, 48),
+        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
         shape: const StadiumBorder(),
         textStyle: const TextStyle(
           fontFamily: 'Inter',
           fontSize: 14,
-          fontWeight: FontWeight.w600,
+          fontWeight: FontWeight.w700,
         ),
       );
 
   static ButtonStyle get secondaryButtonStyle => FilledButton.styleFrom(
         backgroundColor: MeowStyle.lilac,
         foregroundColor: textMain,
-        minimumSize: const Size(0, 52),
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 15),
+        elevation: 0,
+        minimumSize: const Size(0, 48),
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
         shape: const StadiumBorder(),
         textStyle: const TextStyle(
           fontFamily: 'Inter',
           fontSize: 14,
-          fontWeight: FontWeight.w600,
+          fontWeight: FontWeight.w700,
         ),
       );
 }
