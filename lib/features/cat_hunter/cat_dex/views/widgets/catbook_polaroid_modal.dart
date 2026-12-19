@@ -220,7 +220,7 @@ class CatbookPolaroidModal extends StatelessWidget {
                   color: AppColors.cardBg(context),
                   borderRadius: BorderRadius.circular(AppDimensions.radiusCard),
                   border: Border.all(
-                    color: AppColors.primaryOf(context).withOpacity(0.28),
+                    color: AppColors.primaryOf(context).withValues(alpha: 0.28),
                   ),
                 ),
                 child: Row(
@@ -261,7 +261,7 @@ class CatbookPolaroidModal extends StatelessWidget {
                   onPressed: () {
                     showDialog<bool>(
                       context: context,
-                      barrierColor: Colors.black.withOpacity(0.55),
+                      barrierColor: Colors.black.withValues(alpha: 0.55),
                       builder: (_) => RenameCatDialog(catId: currentCat.id),
                     );
                   },

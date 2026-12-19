@@ -246,7 +246,7 @@ class _CatalogGridViewState extends State<CatalogGridView> {
                       shape: BoxShape.circle,
                       color: AppColors.catAvatarBgOf(context),
                       border: Border.all(
-                        color: AppColors.primaryOf(context).withOpacity(
+                        color: AppColors.primaryOf(context).withValues(alpha: 
                           cat.variant == CatVariant.hitam && isDark
                               ? 0.55
                               : 0.3,
@@ -256,7 +256,7 @@ class _CatalogGridViewState extends State<CatalogGridView> {
                       boxShadow: cat.variant == CatVariant.hitam && isDark
                           ? [
                               BoxShadow(
-                                color: AppColors.darkPrimary.withOpacity(0.18),
+                                color: AppColors.darkPrimary.withValues(alpha: 0.18),
                                 blurRadius: 10,
                                 spreadRadius: 1,
                               ),
@@ -377,7 +377,7 @@ class _CatalogGridViewState extends State<CatalogGridView> {
                       padding: const EdgeInsets.symmetric(
                           horizontal: 10, vertical: 4),
                       decoration: BoxDecoration(
-                        color: Colors.black.withOpacity(0.7),
+                        color: Colors.black.withValues(alpha: 0.7),
                         borderRadius:
                             BorderRadius.circular(AppDimensions.radiusFull),
                       ),

@@ -5,10 +5,10 @@ import 'package:provider/provider.dart';
 import '../../../../core/network/api_exception.dart';
 import '../../approach_session/views/tame_splash_screen.dart';
 import '../../cat_dex/data/models/cat_model.dart';
-import '../../cat_dex/views/cat_dex_tab_screen.dart';
 import '../../constants/app_colors.dart';
 import '../../constants/app_dimensions.dart';
 import '../../logic/cat_hunter_provider.dart';
+import '../../ui/cat_dex_page.dart';
 import '../../widgets/app_header_bar.dart';
 import '../../widgets/demo_debug_sheet.dart';
 import '../../widgets/primary_button.dart';
@@ -296,8 +296,11 @@ class _QrScanScreenState extends State<QrScanScreen>
                     Navigator.of(dialogContext).pop();
                     Navigator.of(context).pushReplacement(
                       MaterialPageRoute(
-                        builder: (_) => CatDexTabScreen(
-                          initialTabIndex: 1,
+                        // CatDexPage (bukan CatDexTabScreen langsung) agar
+                        // sub-tab Peta Zona tetap tersedia setelah "Kunjungi".
+                        builder: (_) => CatDexPage(
+                          initialIndex: 0,
+                          initialCatDexTab: 1,
                           openCatProfileId: cat.id,
                         ),
                       ),
@@ -603,7 +606,7 @@ class _QrScanScreenState extends State<QrScanScreen>
         backgroundColor: AppColors.scaffoldBg(context),
         appBar: const AppHeaderBar(
           title: 'Kucing Kampus',
-          subtitle: 'TelCat World • Pemindai QR',
+          subtitle: 'Meowtopia Game • Pemindai QR',
           showBackButton: true,
         ),
         body: Center(
@@ -624,7 +627,7 @@ class _QrScanScreenState extends State<QrScanScreen>
       backgroundColor: AppColors.scaffoldBg(context),
       appBar: AppHeaderBar(
         title: 'Kucing Kampus',
-        subtitle: 'TelCat World • Pemindai QR',
+        subtitle: 'Meowtopia Game • Pemindai QR',
         statusText: provider.isOfflineFallback ? 'Mode Demo' : 'Aktif',
         showBackButton: true,
         onTitleHoldTwoSeconds: () => showDemoDebugSheet(

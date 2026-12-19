@@ -110,7 +110,7 @@ void main() {
           expect(find.text('Spot Merah'), findsOneWidget);
           expect(find.text('Butuh diisi'), findsNothing);
           expect(find.text('Spot Makan'), findsOneWidget);
-          expect(find.text('Cat Hunter'), findsOneWidget);
+          expect(find.text('Meowtopia Game'), findsOneWidget);
           expect(find.byKey(const ValueKey('home-module-social')), findsNothing);
           expect(
             find.byKey(const ValueKey('home-module-identification')),
