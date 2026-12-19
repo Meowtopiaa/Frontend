@@ -630,7 +630,7 @@ class _Home3DShortcuts extends StatelessWidget {
   String _shortLabel(AppFeature feature) => switch (feature) {
     AppFeature.feeding => 'Spot Makan',
     AppFeature.identification => 'Kenali QR',
-    AppFeature.hunter => 'Cat Hunter',
+    AppFeature.hunter => 'Meowtopia Game',
     AppFeature.adoption => 'Adopsi',
     AppFeature.incident => 'Lapor',
     AppFeature.social => 'Komunitas',

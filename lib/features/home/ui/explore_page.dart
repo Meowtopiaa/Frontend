@@ -286,7 +286,7 @@ class _ExplorePageState extends State<ExplorePage> {
                 if (_tab == _ExploreTab.all || _tab == _ExploreTab.zones) ...[
                   _ExploreSectionTitle(
                     title: 'Zona Kampus',
-                    actionLabel: 'Cat Hunter',
+                    actionLabel: 'Meowtopia Game',
                     onAction: () => context.go('/hunter'),
                   ),
                   const SizedBox(height: 10),

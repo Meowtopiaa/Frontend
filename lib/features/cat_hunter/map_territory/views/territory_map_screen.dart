@@ -343,7 +343,7 @@ class _TerritoryMapScreenState extends State<TerritoryMapScreen>
       backgroundColor: AppColors.scaffoldBg(context),
       appBar: AppHeaderBar(
         title: 'Peta Teritorial Kucing',
-        subtitle: 'TelCat World • Kampus Tel-U',
+        subtitle: 'Meowtopia Game • Kampus Tel-U',
         statusText: '${territories.length} Zona',
       ),
       body: SafeArea(
@@ -465,7 +465,7 @@ class _TerritoryMapScreenState extends State<TerritoryMapScreen>
                                                       height: 4,
                                                       decoration: BoxDecoration(
                                                         color: Colors.black
-                                                            .withOpacity(0.18),
+                                                            .withValues(alpha: 0.18),
                                                         borderRadius:
                                                             BorderRadius
                                                                 .circular(4),
@@ -490,9 +490,9 @@ class _TerritoryMapScreenState extends State<TerritoryMapScreen>
                                               color: resolvedTime ==
                                                       _ResolvedTimeOfDay.dusk
                                                   ? Colors.deepOrange
-                                                      .withOpacity(0.16)
+                                                      .withValues(alpha: 0.16)
                                                   : const Color(0xFF1A237E)
-                                                      .withOpacity(0.28),
+                                                      .withValues(alpha: 0.28),
                                             ),
                                           ),
                                         ),
@@ -521,10 +521,10 @@ class _TerritoryMapScreenState extends State<TerritoryMapScreen>
                                                         colors: [
                                                           const Color(
                                                                   0xFFFFE082)
-                                                              .withOpacity(0.85 * glow),
+                                                              .withValues(alpha: 0.85 * glow),
                                                           const Color(
                                                                   0xFFFFB300)
-                                                              .withOpacity(0.25 * glow),
+                                                              .withValues(alpha: 0.25 * glow),
                                                           Colors.transparent,
                                                         ],
                                                       ),
@@ -614,7 +614,7 @@ class _TerritoryMapScreenState extends State<TerritoryMapScreen>
                                                                   Border.all(
                                                                 color: AppColors
                                                                     .primary
-                                                                    .withOpacity(1 - p),
+                                                                    .withValues(alpha: 1 - p),
                                                                 width: 2.2,
                                                               ),
                                                             ),
@@ -695,7 +695,7 @@ class _TerritoryMapScreenState extends State<TerritoryMapScreen>
                                   horizontal: 10, vertical: 5),
                               decoration: BoxDecoration(
                                 color:
-                                    AppColors.cardBg(context).withOpacity(0.92),
+                                    AppColors.cardBg(context).withValues(alpha: 0.92),
                                 borderRadius: BorderRadius.circular(
                                     AppDimensions.radiusFull),
                                 boxShadow: const [
@@ -730,7 +730,7 @@ class _TerritoryMapScreenState extends State<TerritoryMapScreen>
                             top: 12,
                             right: 12,
                             child: Material(
-                              color: AppColors.cardBg(context).withOpacity(0.92),
+                              color: AppColors.cardBg(context).withValues(alpha: 0.92),
                               borderRadius: BorderRadius.circular(
                                   AppDimensions.radiusFull),
                               elevation: 2,
@@ -828,7 +828,7 @@ class _TerritoryMapScreenState extends State<TerritoryMapScreen>
             borderRadius: BorderRadius.circular(width),
             boxShadow: [
               BoxShadow(
-                color: Colors.white.withOpacity(0.55),
+                color: Colors.white.withValues(alpha: 0.55),
                 blurRadius: 12,
                 spreadRadius: 3,
               ),

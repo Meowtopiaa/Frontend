@@ -162,7 +162,7 @@ class _DemoDebugBottomSheetState extends State<_DemoDebugBottomSheet> {
             ),
             const SizedBox(height: 6),
             DropdownButtonFormField<String>(
-              value: resolvedId,
+              initialValue: resolvedId,
               isExpanded: true,
               decoration: InputDecoration(
                 contentPadding:
