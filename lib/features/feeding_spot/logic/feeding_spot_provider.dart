@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
@@ -17,6 +18,7 @@ class FeedingSpotProvider extends ChangeNotifier {
   }) : _service = service ?? FeedingSpotService() {
     if (isDemo) {
       _spots = demoFeedingSpots(DateTime.now());
+      _heatmapPoints = spots.map(FeedingHeatmapPoint.fromSpot).toList();
       _history.addAll(demoFeedingHistory(_spots, DateTime.now()));
       _loaded = true;
       _sortSpotsClientSide();
@@ -26,22 +28,40 @@ class FeedingSpotProvider extends ChangeNotifier {
   final bool isDemo;
   final FeedingSpotService _service;
   List<FeedingSpotModel> _spots = [];
+  List<FeedingHeatmapPoint> _heatmapPoints = [];
   final List<FeedingSubmission> _history = [];
   final Set<String> _favorites = {};
-  final Map<String, DateTime> _lastSubmitted = {};
   FeedingSession? session;
   bool _isLoading = false;
   bool _isLoadingHistory = false;
+  bool _isLoadingFavorites = false;
+  bool _isLoadingHeatmap = false;
+  bool _showHeatmap = false;
   bool _loaded = false;
   String? _errorMessage;
+  String? _historyErrorMessage;
 
   List<FeedingSpotModel> get spots => List.unmodifiable(
     _spots.where((s) => s.status.toLowerCase() != 'inactive'),
   );
+  List<FeedingHeatmapPoint> get heatmapPoints {
+    final visibleIds = spots.map((s) => s.id).toSet();
+    if (_heatmapPoints.isNotEmpty) {
+      return List.unmodifiable(
+        _heatmapPoints.where(
+          (p) => visibleIds.isEmpty || visibleIds.contains(p.spotId),
+        ),
+      );
+    }
+    return List.unmodifiable(spots.map(FeedingHeatmapPoint.fromSpot));
+  }
   List<FeedingSubmission> get history => List.unmodifiable(_history);
   bool get isLoading => _isLoading;
   bool get isLoadingHistory => _isLoadingHistory;
+  bool get isLoadingHeatmap => _isLoadingHeatmap;
+  bool get showHeatmap => _showHeatmap;
   String? get errorMessage => _errorMessage;
+  String? get historyErrorMessage => _historyErrorMessage;
   int get pendingCount =>
       _history.where((s) => s.status == FeedingStatus.underReview).length;
   int get creditedPoints =>
@@ -49,9 +69,97 @@ class FeedingSpotProvider extends ChangeNotifier {
 
   bool isFavorite(String id) => _favorites.contains(id);
 
-  void toggleFavorite(String id) {
-    if (!_favorites.add(id)) _favorites.remove(id);
+  void clearUserData() {
+    if (isDemo) return;
+    _history.clear();
+    _favorites.clear();
+    session = null;
+    _historyErrorMessage = null;
     notifyListeners();
+  }
+
+  int? _statusCodeOf(Object e) => e is DioException
+      ? (e.error is ApiException
+            ? (e.error as ApiException).statusCode
+            : e.response?.statusCode)
+      : (e is ApiException ? e.statusCode : null);
+
+  Future<void> fetchFavorites() async {
+    if (isDemo || _isLoadingFavorites) return;
+    _isLoadingFavorites = true;
+    try {
+      final ids = await _service.getFavoriteSpotIds();
+      _favorites
+        ..clear()
+        ..addAll(ids);
+      notifyListeners();
+    } catch (e) {
+      if (_statusCodeOf(e) == 401 && _favorites.isNotEmpty) {
+        _favorites.clear();
+        notifyListeners();
+      }
+    } finally {
+      _isLoadingFavorites = false;
+    }
+  }
+
+  /// Mengubah status favorit dengan update optimistik dan rollback bila API gagal.
+  Future<String?> toggleFavorite(String id) async {
+    final added = _favorites.add(id);
+    if (!added) _favorites.remove(id);
+    notifyListeners();
+    if (isDemo) return null;
+
+    try {
+      if (added) {
+        await _service.addFavoriteSpot(id);
+      } else {
+        await _service.removeFavoriteSpot(id);
+      }
+      return null;
+    } catch (e) {
+      if (added) {
+        _favorites.remove(id);
+      } else {
+        _favorites.add(id);
+      }
+      notifyListeners();
+      if (_statusCodeOf(e) == 401) {
+        return 'Silakan login terlebih dahulu untuk menyimpan favorit.';
+      }
+      return _extractErrorMessage(e);
+    }
+  }
+
+  void toggleHeatmap([bool? value]) {
+    _showHeatmap = value ?? !_showHeatmap;
+    notifyListeners();
+    if (_showHeatmap && _heatmapPoints.isEmpty) {
+      fetchHeatmap();
+    }
+  }
+
+  Future<void> fetchHeatmap({int days = 1}) async {
+    if (_isLoadingHeatmap) return;
+    _isLoadingHeatmap = true;
+    notifyListeners();
+    try {
+      final remote = await _service.getHeatmap(days: days);
+      if (remote.isNotEmpty) {
+        _heatmapPoints = remote;
+      } else {
+        _heatmapPoints = spots
+            .map((s) => FeedingHeatmapPoint.fromSpot(s, windowDays: days))
+            .toList();
+      }
+    } catch (_) {
+      _heatmapPoints = spots
+          .map((s) => FeedingHeatmapPoint.fromSpot(s, windowDays: days))
+          .toList();
+    } finally {
+      _isLoadingHeatmap = false;
+      notifyListeners();
+    }
   }
 
   FeedingSpotModel? spotById(String id) {
@@ -59,6 +167,28 @@ class FeedingSpotProvider extends ChangeNotifier {
       if (spot.id == id || spot.code == id) return spot;
     }
     return null;
+  }
+
+  /// Muat ulang detail satu spot (termasuk daftar multi-kucing terbaru dari admin).
+  Future<FeedingSpotModel?> fetchSpotDetail(String spotId) async {
+    if (isDemo && spotById(spotId) != null) {
+      return spotById(spotId);
+    }
+    try {
+      final fresh = await _service.getSpotDetail(spotId);
+      final idx = _spots.indexWhere(
+        (s) => s.id == fresh.id || s.code == fresh.code,
+      );
+      if (idx >= 0) {
+        _spots[idx] = fresh.copyWith(distanceMeters: _spots[idx].distanceMeters);
+      } else {
+        _spots = [..._spots, fresh];
+      }
+      notifyListeners();
+      return fresh;
+    } catch (_) {
+      return spotById(spotId);
+    }
   }
 
   FeedingSubmission? submissionById(String id) {
@@ -76,7 +206,10 @@ class FeedingSpotProvider extends ChangeNotifier {
     try {
       if (!isDemo) {
         _spots = await _service.getSpots();
-        await fetchMyActivities();
+        await Future.wait([
+          fetchMyActivities(silentAuthError: true),
+          fetchFavorites(),
+        ]);
       } else {
         // Coba sinkronisasi data spot aktual dari backend bila server aktif,
         // dengan fallback otomatis ke data contoh apabila berjalan secara offline.
@@ -92,6 +225,7 @@ class FeedingSpotProvider extends ChangeNotifier {
         }
       }
       await _sortSpotsClientSide();
+      await fetchHeatmap();
       _loaded = true;
     } catch (e) {
       _errorMessage = _extractErrorMessage(e);
@@ -101,18 +235,53 @@ class FeedingSpotProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> fetchMyActivities() async {
+  Future<void> fetchMyActivities({bool silentAuthError = false}) async {
     if (isDemo || _isLoadingHistory) return;
     _isLoadingHistory = true;
+    _historyErrorMessage = null;
     notifyListeners();
     try {
       final spotsMap = {for (final s in _spots) s.id: s};
       final items = await _service.getMyActivities(spotsMap);
+      final localEvidenceById = {
+        for (final existing in _history)
+          if (existing.evidence.isNotEmpty) existing.id: existing.evidence,
+      };
+      final merged = items.map((item) {
+        final localEvidence = localEvidenceById[item.id];
+        if (localEvidence == null || item.evidence.isNotEmpty) return item;
+        return FeedingSubmission(
+          id: item.id,
+          feedingRecordRef: item.feedingRecordRef,
+          spot: item.spot,
+          createdAt: item.createdAt,
+          status: item.status,
+          rewardStatus: item.rewardStatus,
+          rewardCapped: item.rewardCapped,
+          foodType: item.foodType,
+          quantity: item.quantity,
+          evidence: localEvidence,
+          evidenceUrls: item.evidenceUrls,
+          notes: item.notes,
+          catId: item.catId,
+          potentialPoints: item.potentialPoints,
+          creditedPoints: item.creditedPoints,
+          reason: item.reason,
+          appealStatus: item.appealStatus,
+          appealReason: item.appealReason,
+        );
+      }).toList();
       _history
         ..clear()
-        ..addAll(items);
-    } catch (_) {
-      // Abaikan jika pengguna belum login saat melihat daftar spot publik
+        ..addAll(merged);
+    } catch (e) {
+      final statusCode = _statusCodeOf(e);
+      if (statusCode == 401 && _history.isNotEmpty) {
+        _history.clear();
+      }
+      if (!(silentAuthError && statusCode == 401)) {
+        _historyErrorMessage = _extractErrorMessage(e);
+      }
     } finally {
       _isLoadingHistory = false;
       notifyListeners();
@@ -174,6 +343,7 @@ class FeedingSpotProvider extends ChangeNotifier {
   Future<FeedingSession> openSession(
     String rawToken, {
     String? expectedSpotId,
+    String? catId,
   }) async {
     final token = rawToken.trim();
     if (token.isEmpty) throw StateError('Masukkan token QR spot yang valid.');
@@ -198,11 +368,9 @@ class FeedingSpotProvider extends ChangeNotifier {
 
         await _service.confirmIntent(activityId);
 
-        final matchedSpot =
-            spotById(spotId) ??
-            (spotJson != null
-                ? FeedingSpotModel.fromJson(spotJson)
-                : await _service.getSpotDetail(spotId));
+        final matchedSpot = spotJson != null
+            ? FeedingSpotModel.fromJson(spotJson)
+            : (spotById(spotId) ?? await _service.getSpotDetail(spotId));
 
         final now = DateTime.now();
         final startedAt = data['scanned_at'] != null
@@ -225,6 +393,9 @@ class FeedingSpotProvider extends ChangeNotifier {
           intentDeadlineAt: intentDeadlineAt,
           finalizeDeadlineAt: finalizeDeadlineAt,
         );
+        if (catId != null && catId.trim().isNotEmpty) {
+          session!.catId = catId.trim();
+        }
         notifyListeners();
         return session!;
       } catch (e) {
@@ -256,6 +427,29 @@ class FeedingSpotProvider extends ChangeNotifier {
       }
     }
     if (match == null) {
+      // Apabila pengguna memindai QR asli hasil generate admin (MTP1.S.<token acak>)
+      // saat masih dalam mode pratinjau namun server lokal aktif & pengguna sudah login,
+      // coba resolusi melalui /api/v1/scan/resolve.
+      try {
+        final resolved = await _service.resolveScan(token);
+        final resolvedType = resolved['type']?.toString();
+        final resolvedId = resolved['id']?.toString() ?? '';
+        if (resolvedType == 'cat') {
+          throw StateError(
+            'QR_WRONG_TYPE: Kode QR yang dipindai adalah QR kalung kucing, bukan QR feeding spot. Pindai QR spot resmi (MTP1.S.*).',
+          );
+        }
+        if (resolvedType == 'spot' && resolvedId.isNotEmpty) {
+          match = spotById(resolvedId) ?? await fetchSpotDetail(resolvedId);
+        }
+      } catch (e) {
+        final msg = _extractErrorMessage(e);
+        if (msg.contains('QR_REVOKED') || msg.contains('QR_WRONG_TYPE')) {
+          throw StateError(msg);
+        }
+      }
+    }
+    if (match == null) {
       throw StateError(
         'QR_INVALID: Kode QR atau kode manual spot tidak terdaftar. Gunakan QR resmi di lokasi atau periksa kembali kode manual spot.',
       );
@@ -273,21 +467,17 @@ class FeedingSpotProvider extends ChangeNotifier {
         'Spot ini sedang tidak tersedia. Pilih spot aktif lainnya.',
       );
     }
-    final last = _lastSubmitted[match.id];
-    if (last != null &&
-        DateTime.now().difference(last) < const Duration(hours: 6)) {
-      throw StateError(
-        'Kegiatan di spot ini sudah diajukan. Tunggu 6 jam untuk kegiatan berikutnya.',
-      );
-    }
     final now = DateTime.now();
     session = FeedingSession(
-      id: '01JAFS00000000000000999999',
+      id: '01JAFS${now.microsecondsSinceEpoch.toString().padLeft(20, '0')}',
       feedingRecordRef: 'FD-${now.millisecondsSinceEpoch}',
       spot: match,
       startedAt: now,
       expiresAt: now.add(const Duration(minutes: 15)),
     );
+    if (catId != null && catId.trim().isNotEmpty) {
+      session!.catId = catId.trim();
+    }
     notifyListeners();
     return session!;
   }
@@ -312,8 +502,8 @@ class FeedingSpotProvider extends ChangeNotifier {
     if (current == null || current.isExpired) {
       throw StateError('Sesi berakhir. Pindai ulang QR spot.');
     }
-    if (photo.bytes.isEmpty || photo.bytes.length > 10 * 1024 * 1024) {
-      throw StateError('Foto tidak valid atau lebih besar dari 10 MB.');
+    if (photo.bytes.isEmpty || photo.bytes.length > 5 * 1024 * 1024) {
+      throw StateError('Foto tidak valid atau lebih besar dari 5 MB.');
     }
     if (replaceIndex != null &&
         replaceIndex >= 0 &&
@@ -375,7 +565,6 @@ class FeedingSpotProvider extends ChangeNotifier {
           localEvidence: List.unmodifiable(current.evidence),
         );
         _history.insert(0, submission);
-        _lastSubmitted[current.spot.id] = DateTime.now();
         notifyListeners();
         return submission;
       } catch (e) {
@@ -399,16 +588,85 @@ class FeedingSpotProvider extends ChangeNotifier {
       potentialPoints: 10,
     );
     _history.insert(0, item);
-    _lastSubmitted[current.spot.id] = now;
     notifyListeners();
     return item;
   }
 
+  /// Ajukan banding atas aktivitas pemberian pakan yang ditolak (AFS-12).
+  Future<FeedingSubmission> appealSubmission(
+    String activityId,
+    String reason,
+  ) async {
+    final trimmed = reason.trim();
+    if (trimmed.length < 10) {
+      throw StateError('Alasan banding minimal 10 karakter.');
+    }
+
+    final idx = _history.indexWhere((s) => s.id == activityId);
+    if (idx < 0) {
+      throw StateError('Aktivitas tidak ditemukan.');
+    }
+
+    if (!isDemo) {
+      try {
+        await _service.appealActivity(activityId: activityId, reason: trimmed);
+      } catch (e) {
+        throw StateError(_extractErrorMessage(e));
+      }
+    }
+
+    final old = _history[idx];
+    final updated = FeedingSubmission(
+      id: old.id,
+      feedingRecordRef: old.feedingRecordRef,
+      spot: old.spot,
+      createdAt: old.createdAt,
+      status: FeedingStatus.underReview,
+      rewardStatus: 'PENDING',
+      rewardCapped: old.rewardCapped,
+      foodType: old.foodType,
+      quantity: old.quantity,
+      evidence: old.evidence,
+      evidenceUrls: old.evidenceUrls,
+      notes: old.notes,
+      catId: old.catId,
+      potentialPoints: old.potentialPoints,
+      creditedPoints: old.creditedPoints,
+      reason: old.reason,
+      appealStatus: 'PENDING',
+      appealReason: trimmed,
+    );
+    _history[idx] = updated;
+    notifyListeners();
+    return updated;
+  }
+
+  @visibleForTesting
+  String extractErrorMessageForTest(Object error) => _extractErrorMessage(error);
+
   String _extractErrorMessage(Object error) {
+    ApiException? apiError;
     if (error is ApiException) {
-      switch (error.code) {
-        case 'COOLDOWN_ACTIVE':
-          return 'Spot ini baru saja diberi makan dalam 6 jam terakhir. Silakan pilih spot lain yang membutuhkan pakan.';
+      apiError = error;
+    } else if (error is DioException) {
+      if (error.error is ApiException) {
+        apiError = error.error as ApiException;
+      } else if (error.response?.data is Map<String, dynamic>) {
+        apiError = ApiException.fromJson(
+          error.response!.data as Map<String, dynamic>,
+          error.response?.statusCode,
+        );
+      } else if (error.type == DioExceptionType.connectionError ||
+          error.type == DioExceptionType.connectionTimeout) {
+        return 'Tidak dapat terhubung ke server backend. Pastikan server Laravel aktif dan alamat API sesuai.';
+      }
+    }
+
+    if (apiError != null) {
+      if (apiError.statusCode == 401) {
+        return 'Sesi login diperlukan. Silakan login terlebih dahulu untuk memindai QR dan mengirim bukti pakan.';
+      }
+      switch (apiError.code) {
         case 'SESSION_EXPIRED':
           return 'Sesi pemberian makan telah kedaluwarsa. Silakan pindai ulang QR di spot.';
         case 'QR_WRONG_TYPE':
@@ -425,7 +683,7 @@ class FeedingSpotProvider extends ChangeNotifier {
         case 'IDEMPOTENCY_CONFLICT':
           return 'Permintaan sedang diproses atau sudah tercatat sebelumnya. Muat ulang halaman.';
         default:
-          return error.message;
+          return apiError.message;
       }
     }
     final raw = error.toString();

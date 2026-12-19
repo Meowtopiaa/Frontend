@@ -155,15 +155,68 @@ class _AnimatedDot extends StatelessWidget {
   }
 }
 
+enum WalkingCatMood { neutral, happy, sad }
+
+/// Sprite 2.5D Oyen berjalan berbasis IK (tanpa label) untuk dipakai ulang di
+/// animasi lintas-layar seperti panggung status pengajuan.
+class WalkingCatSprite extends StatelessWidget {
+  const WalkingCatSprite({
+    super.key,
+    required this.cycleProgress,
+    this.width = 136,
+    this.onDark = false,
+    this.showTrack = false,
+    this.strideScale = 1.0,
+    this.headTiltExtra = 0.0,
+    this.sniffDip = 0.0,
+    this.mood = WalkingCatMood.neutral,
+  });
+
+  final double cycleProgress;
+  final double width;
+  final bool onDark;
+  final bool showTrack;
+  final double strideScale;
+  final double headTiltExtra;
+  final double sniffDip;
+  final WalkingCatMood mood;
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(
+      size: Size(width, width * 0.66),
+      painter: _WalkingCat25DPainter(
+        cycleProgress: cycleProgress,
+        onDark: onDark,
+        showTrack: showTrack,
+        strideScale: strideScale,
+        headTiltExtra: headTiltExtra,
+        sniffDip: sniffDip,
+        mood: mood,
+      ),
+    );
+  }
+}
+
 class _WalkingCat25DPainter extends CustomPainter {
   _WalkingCat25DPainter({
     required this.cycleProgress,
     required this.onDark,
+    this.showTrack = true,
+    this.strideScale = 1.0,
+    this.headTiltExtra = 0.0,
+    this.sniffDip = 0.0,
+    this.mood = WalkingCatMood.neutral,
   });
 
   /// 0..1 mewakili 3 siklus langkah penuh agar kedipan mata & gerakan telinga terasa natural.
   final double cycleProgress;
   final bool onDark;
+  final bool showTrack;
+  final double strideScale;
+  final double headTiltExtra;
+  final double sniffDip;
+  final WalkingCatMood mood;
 
   static const double _designW = 200.0;
   static const double _designH = 132.0;
@@ -184,10 +237,12 @@ class _WalkingCat25DPainter extends CustomPainter {
     final tau = t * 2 * math.pi;
 
     // Gerakan vertikal tubuh yang halus (2 puncak per siklus langkah kucing)
-    final bodyBob = math.sin(tau * 2 - 0.35) * 1.9;
-    final shoulderBob = math.sin(tau * 2 + 0.45) * 1.4;
-    final hipBob = math.sin(tau * 2 - 0.85) * 1.6;
-    final bodyPitch = math.sin(tau) * 0.022;
+    final walkMotion = 0.2 + 0.8 * strideScale;
+    final bodyBob = math.sin(tau * 2 - 0.35) * 1.9 * walkMotion;
+    final shoulderBob = math.sin(tau * 2 + 0.45) * 1.4 * walkMotion;
+    final hipBob = math.sin(tau * 2 - 0.85) * 1.6 * walkMotion;
+    final bodyPitch = math.sin(tau) * 0.022 * strideScale;
+    final stride = 26.0 * strideScale;
 
     // 4-beat lateral feline walk sequence:
     // Back-Left (0.00) -> Front-Left (0.25) -> Back-Right (0.50) -> Front-Right (0.75)
@@ -195,29 +250,29 @@ class _WalkingCat25DPainter extends CustomPainter {
       phase: (t + 0.00) % 1.0,
       centerX: 67.5,
       groundY: _groundY - 2.6,
-      stride: 26.0,
-      liftHeight: 8.5,
+      stride: stride,
+      liftHeight: 8.5 * strideScale,
     );
     final frontLeftFoot = _computeFoot(
       phase: (t + 0.25) % 1.0,
       centerX: 124.5,
       groundY: _groundY - 2.6,
-      stride: 26.0,
-      liftHeight: 9.0,
+      stride: stride,
+      liftHeight: 9.0 * strideScale,
     );
     final backRightFoot = _computeFoot(
       phase: (t + 0.50) % 1.0,
       centerX: 64.0,
       groundY: _groundY,
-      stride: 26.0,
-      liftHeight: 8.8,
+      stride: stride,
+      liftHeight: 8.8 * strideScale,
     );
     final frontRightFoot = _computeFoot(
       phase: (t + 0.75) % 1.0,
       centerX: 121.0,
       groundY: _groundY,
-      stride: 26.0,
-      liftHeight: 9.2,
+      stride: stride,
+      liftHeight: 9.2 * strideScale,
     );
 
     // 1. Lantai 2.5D, jejak bergerak, dan bayangan kontak dinamis
@@ -347,53 +402,53 @@ class _WalkingCat25DPainter extends CustomPainter {
     required double bodyBob,
     required List<_FootPose> feet,
   }) {
-    // Bidang jalur 2.5D lembut
-    final groundRect = Rect.fromCenter(
-      center: const Offset(102, _groundY + 1.5),
-      width: 158,
-      height: 16,
-    );
-    final groundPaint = Paint()
-      ..shader = RadialGradient(
-        colors: onDark
-            ? [
-                Colors.white.withValues(alpha: 0.14),
-                Colors.white.withValues(alpha: 0.0),
-              ]
-            : [
-                MeowStyle.peach.withValues(alpha: 0.55),
-                MeowStyle.peach.withValues(alpha: 0.0),
-              ],
-      ).createShader(groundRect);
-    canvas.drawOval(groundRect, groundPaint);
+    if (showTrack) {
+      // Bidang jalur 2.5D lembut
+      final groundRect = Rect.fromCenter(
+        center: const Offset(102, _groundY + 1.5),
+        width: 158,
+        height: 16,
+      );
+      final groundPaint = Paint()
+        ..shader = RadialGradient(
+          colors: onDark
+              ? [
+                  Colors.white.withValues(alpha: 0.14),
+                  Colors.white.withValues(alpha: 0.0),
+                ]
+              : [
+                  MeowStyle.peach.withValues(alpha: 0.55),
+                  MeowStyle.peach.withValues(alpha: 0.0),
+                ],
+        ).createShader(groundRect);
+      canvas.drawOval(groundRect, groundPaint);
 
-    // Partikel tanah & jejak kaki kecil bergeser mundur selaras kecepatan langkah
-    const trackWidth = 136.0;
-    const trackStart = 34.0;
-    for (var i = 0; i < 6; i++) {
-      final p = (i / 6.0 - t + 1.0) % 1.0;
-      final x = trackStart + p * trackWidth;
-      final y = _groundY + (i.isEven ? 3.8 : 0.6);
-      final fade = math.sin(math.pi * p).clamp(0.0, 1.0);
-      final pebblePaint = Paint()
-        ..color = (onDark ? MeowStyle.peach : MeowStyle.brown)
-            .withValues(alpha: fade * (onDark ? 0.34 : 0.24));
+      // Partikel tanah & jejak kaki kecil bergeser mundur selaras kecepatan langkah
+      const trackWidth = 136.0;
+      const trackStart = 34.0;
+      for (var i = 0; i < 6; i++) {
+        final p = (i / 6.0 - t + 1.0) % 1.0;
+        final x = trackStart + p * trackWidth;
+        final y = _groundY + (i.isEven ? 3.8 : 0.6);
+        final fade = math.sin(math.pi * p).clamp(0.0, 1.0);
+        final pebblePaint = Paint()
+          ..color = (onDark ? MeowStyle.peach : MeowStyle.brown)
+              .withValues(alpha: fade * (onDark ? 0.34 : 0.24));
 
-      if (i % 2 == 0) {
-        // Jejak tapak mungil di permukaan 2.5D
-        canvas.drawOval(
-          Rect.fromCenter(center: Offset(x, y), width: 5.2, height: 2.2),
-          pebblePaint,
-        );
-      } else {
-        // Garis aksen tanah meluncur
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(
-            Rect.fromCenter(center: Offset(x, y), width: 8.5, height: 1.5),
-            const Radius.circular(1),
-          ),
-          pebblePaint,
-        );
+        if (i % 2 == 0) {
+          canvas.drawOval(
+            Rect.fromCenter(center: Offset(x, y), width: 5.2, height: 2.2),
+            pebblePaint,
+          );
+        } else {
+          canvas.drawRRect(
+            RRect.fromRectAndRadius(
+              Rect.fromCenter(center: Offset(x, y), width: 8.5, height: 1.5),
+              const Radius.circular(1),
+            ),
+            pebblePaint,
+          );
+        }
       }
     }
 
@@ -596,13 +651,23 @@ class _WalkingCat25DPainter extends CustomPainter {
     required double tau,
     required double hipBob,
   }) {
-    final sway1 = math.sin(tau) * 5.2;
-    final sway2 = math.cos(tau - 0.5) * 6.5;
+    final swayScale = switch (mood) {
+      WalkingCatMood.happy => 1.15,
+      WalkingCatMood.sad => 0.55,
+      WalkingCatMood.neutral => 1.0,
+    };
+    final tailLift = switch (mood) {
+      WalkingCatMood.happy => -4.0,
+      WalkingCatMood.sad => 18.0,
+      WalkingCatMood.neutral => 0.0,
+    };
+    final sway1 = math.sin(tau) * 5.2 * swayScale;
+    final sway2 = math.cos(tau - 0.5) * 6.5 * swayScale;
 
     final start = Offset(53.0, 56.5 + hipBob);
-    final ctrl1 = Offset(34.0 + sway1 * 0.4, 52.0 + hipBob + sway1 * 0.3);
-    final ctrl2 = Offset(30.0 + sway1, 25.0 + sway2 * 0.5);
-    final tip = Offset(19.0 + sway2 * 0.7, 23.0 + sway1 * 0.5);
+    final ctrl1 = Offset(34.0 + sway1 * 0.4, 52.0 + hipBob + sway1 * 0.3 + tailLift * 0.25);
+    final ctrl2 = Offset(30.0 + sway1, 25.0 + sway2 * 0.5 + tailLift * 0.85);
+    final tip = Offset(19.0 + sway2 * 0.7, 23.0 + sway1 * 0.5 + tailLift);
 
     final tailPath = Path()
       ..moveTo(start.dx, start.dy)
@@ -835,10 +900,13 @@ class _WalkingCat25DPainter extends CustomPainter {
     required double tau,
     required double shoulderBob,
   }) {
-    // Kucing menjaga kestabilan kepala saat berjalan (bob lebih kecil & lembut)
-    final headBob = shoulderBob * 0.45 + math.sin(tau * 2 - 0.2) * 0.6;
-    final headTilt = math.sin(tau) * 0.035;
-    final headCenter = Offset(142.5, 45.0 + headBob);
+    final headBob =
+        shoulderBob * 0.45 + math.sin(tau * 2 - 0.2) * 0.6 * (0.2 + 0.8 * strideScale);
+    final headTilt = math.sin(tau) * 0.035 * strideScale + headTiltExtra;
+    final headCenter = Offset(
+      142.5 + sniffDip * 4.5,
+      45.0 + headBob + sniffDip * 3.8,
+    );
 
     // Kedipan mata alami sekali setiap ~3 siklus langkah
     final blinkPhase = (cycleProgress - 0.78).abs();
@@ -856,12 +924,22 @@ class _WalkingCat25DPainter extends CustomPainter {
     canvas.rotate(headTilt);
 
     // 1. Telinga jauh (sisi kanan-belakang, lebih gelap untuk perspektif 2.5D)
+    final farEarTilt = switch (mood) {
+      WalkingCatMood.sad => -0.24,
+      WalkingCatMood.happy => 0.06,
+      WalkingCatMood.neutral => 0.0,
+    };
+    canvas.save();
+    canvas.translate(9.0, -11.0);
+    canvas.rotate(farEarTilt);
+    canvas.translate(-9.0, 11.0);
     final farEar = Path()
       ..moveTo(3.0, -12.0)
       ..quadraticBezierTo(11.5, -24.5, 14.5, -18.5)
       ..quadraticBezierTo(16.0, -12.0, 12.5, -5.5)
       ..close();
     canvas.drawPath(farEar, Paint()..color = const Color(0xFFC54E0D));
+    canvas.restore();
 
     // 2. Bentuk kepala 3/4 dengan pipi lembut
     const headRect = Rect.fromLTWH(-18, -16, 36, 31);
@@ -916,7 +994,12 @@ class _WalkingCat25DPainter extends CustomPainter {
     // 5. Telinga dekat (dengan bagian dalam peach & sedikit gerakan earTwitch)
     canvas.save();
     canvas.translate(-6.5, -11.0);
-    canvas.rotate(-earTwitch);
+    final nearEarMood = switch (mood) {
+      WalkingCatMood.sad => -0.34,
+      WalkingCatMood.happy => 0.08,
+      WalkingCatMood.neutral => 0.0,
+    };
+    canvas.rotate(-earTwitch + nearEarMood);
     final nearEarOuter = Path()
       ..moveTo(-5.5, 3.5)
       ..quadraticBezierTo(-5.0, -12.5, 1.0, -11.5)
@@ -940,8 +1023,14 @@ class _WalkingCat25DPainter extends CustomPainter {
     canvas.restore();
 
     // 6. Mata 2.5D ekspresif (mata dekat + sedikit mata sisi jauh pada wajah 3/4)
-    _drawEye(canvas, center: const Offset(4.8, -1.5), rx: 3.1, ry: 3.5, blinkFactor: blinkFactor);
-    _drawEye(canvas, center: const Offset(14.0, -1.8), rx: 2.0, ry: 2.9, blinkFactor: blinkFactor);
+    _drawEye(canvas, center: const Offset(4.8, -1.5), rx: 3.1, ry: 3.5, blinkFactor: blinkFactor, isNear: true);
+    _drawEye(canvas, center: const Offset(14.0, -1.8), rx: 2.0, ry: 2.9, blinkFactor: blinkFactor, isNear: false);
+
+    if (mood == WalkingCatMood.happy) {
+      final blush = Paint()..color = const Color(0xFFFB7185).withValues(alpha: 0.30);
+      canvas.drawOval(Rect.fromCenter(center: const Offset(1.2, 4.0), width: 5.8, height: 3.0), blush);
+      canvas.drawOval(Rect.fromCenter(center: const Offset(16.3, 3.6), width: 3.8, height: 2.2), blush);
+    }
 
     // 7. Hidung mungil merah muda & senyum manis
     final nosePath = Path()
@@ -958,10 +1047,22 @@ class _WalkingCat25DPainter extends CustomPainter {
       ..style = PaintingStyle.stroke;
     final mouthPath = Path()
       ..moveTo(12.2, 5.2)
-      ..lineTo(12.2, 7.0)
-      ..moveTo(8.5, 7.4)
-      ..quadraticBezierTo(10.4, 9.2, 12.2, 7.0)
-      ..quadraticBezierTo(13.8, 9.0, 15.2, 7.3);
+      ..lineTo(12.2, 7.0);
+    if (mood == WalkingCatMood.sad) {
+      mouthPath
+        ..moveTo(9.0, 8.2)
+        ..quadraticBezierTo(12.2, 6.4, 14.8, 8.2);
+    } else if (mood == WalkingCatMood.happy) {
+      mouthPath
+        ..moveTo(8.2, 7.0)
+        ..quadraticBezierTo(10.3, 9.9, 12.2, 7.0)
+        ..quadraticBezierTo(13.9, 9.7, 15.6, 6.9);
+    } else {
+      mouthPath
+        ..moveTo(8.5, 7.4)
+        ..quadraticBezierTo(10.4, 9.2, 12.2, 7.0)
+        ..quadraticBezierTo(13.8, 9.0, 15.2, 7.3);
+    }
     canvas.drawPath(mouthPath, mouthPaint);
 
     // 8. Kumis halus melengkung
@@ -987,7 +1088,23 @@ class _WalkingCat25DPainter extends CustomPainter {
     required double rx,
     required double ry,
     required double blinkFactor,
+    required bool isNear,
   }) {
+    if (mood == WalkingCatMood.happy) {
+      final happy = Path()
+        ..moveTo(center.dx - rx, center.dy + 0.6)
+        ..quadraticBezierTo(center.dx, center.dy - 2.6, center.dx + rx, center.dy + 0.6);
+      canvas.drawPath(
+        happy,
+        Paint()
+          ..color = const Color(0xFF2D1A10)
+          ..strokeWidth = 1.65
+          ..strokeCap = StrokeCap.round
+          ..style = PaintingStyle.stroke,
+      );
+      return;
+    }
+
     if (blinkFactor < 0.22) {
       // Kelopak mata tertutup lembut saat berkedip
       final closed = Path()
@@ -1038,11 +1155,32 @@ class _WalkingCat25DPainter extends CustomPainter {
       rx * 0.32,
       Paint()..color = Colors.white.withValues(alpha: 0.92),
     );
+
+    if (mood == WalkingCatMood.sad) {
+      final browPaint = Paint()
+        ..color = const Color(0xFF7C2D12).withValues(alpha: 0.72)
+        ..strokeWidth = 1.25
+        ..strokeCap = StrokeCap.round
+        ..style = PaintingStyle.stroke;
+      final leftY = center.dy - ry - (isNear ? 0.2 : 1.7);
+      final rightY = center.dy - ry - (isNear ? 1.8 : 0.2);
+      canvas.drawLine(
+        Offset(center.dx - rx * 0.9, leftY),
+        Offset(center.dx + rx * 0.85, rightY),
+        browPaint,
+      );
+    }
   }
 
   @override
   bool shouldRepaint(covariant _WalkingCat25DPainter oldDelegate) =>
-      oldDelegate.cycleProgress != cycleProgress || oldDelegate.onDark != onDark;
+      oldDelegate.cycleProgress != cycleProgress ||
+      oldDelegate.onDark != onDark ||
+      oldDelegate.showTrack != showTrack ||
+      oldDelegate.strideScale != strideScale ||
+      oldDelegate.headTiltExtra != headTiltExtra ||
+      oldDelegate.sniffDip != sniffDip ||
+      oldDelegate.mood != mood;
 }
 
 class _FootPose {

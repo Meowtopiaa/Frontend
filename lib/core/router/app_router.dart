@@ -7,6 +7,7 @@ import '../../features/cat/cat_routes.dart';
 import '../../features/cat_adoption/cat_adoption_routes.dart';
 import '../../features/cat_hunter/cat_hunter_routes.dart';
 import '../../features/cat_identification/cat_identification_routes.dart';
+import '../../features/cat_social/cat_social_routes.dart';
 import '../../features/feeding_spot/feeding_spot_routes.dart';
 import '../../features/home/home_routes.dart';
 import '../../features/incident_report/incident_report_routes.dart';
@@ -41,13 +42,15 @@ class AppRouter {
       ...catRoutes,
       ...feedingFlowRoutes,
       StatefulShellRoute.indexedStack(
-        builder: (context, state, navigationShell) =>
-            MainNavigationShell(navigationShell: navigationShell),
+        builder: (context, state, navigationShell) => MainNavigationShell(
+          navigationShell: navigationShell,
+          currentPath: state.uri.path,
+        ),
         branches: [
           // The first five branches are the app-wide navigation destinations.
           StatefulShellBranch(routes: homeRoutes, observers: _buildObservers()),
           StatefulShellBranch(
-            routes: exploreRoutes,
+            routes: catSocialRoutes,
             observers: _buildObservers(),
           ),
           StatefulShellBranch(
@@ -76,6 +79,10 @@ class AppRouter {
           ),
           StatefulShellBranch(
             routes: incidentReportRoutes,
+            observers: _buildObservers(),
+          ),
+          StatefulShellBranch(
+            routes: exploreRoutes,
             observers: _buildObservers(),
           ),
         ],

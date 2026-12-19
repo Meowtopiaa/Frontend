@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../cat_dex/data/models/cat_model.dart';
 import '../../constants/app_colors.dart';
 import '../../constants/app_dimensions.dart';
+import '../../logic/cat_hunter_provider.dart';
+import '../../qr_scan/views/qr_scan_screen.dart';
 import '../../widgets/app_header_bar.dart';
 import '../../widgets/primary_button.dart';
-import '../../cat_dex/data/repositories/mock_cat_repository.dart';
-import '../../cat_dex/data/models/cat_model.dart';
-import '../../qr_scan/views/qr_scan_screen.dart';
 import '../models/territory_model.dart';
 
 class TerritoryDetailScreen extends StatelessWidget {
@@ -18,15 +20,31 @@ class TerritoryDetailScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final repo = MockCatRepository();
-    final residentCats = territory.residentCatIds
-        .map((id) => repo.getCatById(id))
+    final provider = context.watch<CatHunterProvider>();
+    final latestTerritory = provider.territories.firstWhere(
+      (t) => t.id == territory.id || (territory.code.isNotEmpty && t.code == territory.code),
+      orElse: () => territory,
+    );
+
+    final residentCats = latestTerritory.residentCatIds
+        .map(provider.findCatByIdOrNull)
+        .whereType<CatModel>()
         .toList();
 
+    if (residentCats.isEmpty) {
+      residentCats.addAll(
+        provider.allCats.where(
+          (c) =>
+              c.zone == latestTerritory.name ||
+              (latestTerritory.code.isNotEmpty && c.zoneCode == latestTerritory.code),
+        ),
+      );
+    }
+
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: AppColors.scaffoldBg(context),
       appBar: AppHeaderBar(
-        title: territory.name,
+        title: latestTerritory.name,
         subtitle: 'Zona Kampus Tel-U',
         statusText: '${residentCats.length} Kucing',
         showBackButton: true,
@@ -46,18 +64,19 @@ class TerritoryDetailScreen extends StatelessWidget {
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(AppDimensions.radiusCard),
                   boxShadow: AppDimensions.cardShadow,
-                  border: Border.all(color: AppColors.borderCard),
+                  border: Border.all(color: AppColors.borderOf(context)),
                 ),
                 clipBehavior: Clip.antiAlias,
                 child: Stack(
                   children: [
                     Positioned.fill(
                       child: Image.asset(
-                        territory.imageAsset,
+                        latestTerritory.imageAsset,
                         fit: BoxFit.cover,
                         errorBuilder: (_, __, ___) => Container(
                           color: AppColors.primaryPeach,
-                          child: const Icon(Icons.location_city_rounded, size: 48, color: AppColors.primary),
+                          child: const Icon(Icons.location_city_rounded,
+                              size: 48, color: AppColors.primary),
                         ),
                       ),
                     ),
@@ -72,13 +91,13 @@ class TerritoryDetailScreen extends StatelessWidget {
                             begin: Alignment.bottomCenter,
                             end: Alignment.topCenter,
                             colors: [
-                              Colors.black.withValues(alpha: 0.8),
+                              Colors.black.withOpacity(0.8),
                               Colors.transparent,
                             ],
                           ),
                         ),
                         child: Text(
-                          territory.landmark,
+                          latestTerritory.landmark,
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 14,
@@ -97,28 +116,28 @@ class TerritoryDetailScreen extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(AppDimensions.spaceMd),
                 decoration: BoxDecoration(
-                  color: AppColors.surface,
+                  color: AppColors.cardBg(context),
                   borderRadius: BorderRadius.circular(AppDimensions.radiusCard),
-                  border: Border.all(color: AppColors.borderCard),
+                  border: Border.all(color: AppColors.borderOf(context)),
                   boxShadow: AppDimensions.cardShadow,
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       'Tentang Teritorial Ini',
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w800,
-                        color: AppColors.textPrimary,
+                        color: AppColors.textPrimaryOf(context),
                       ),
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      territory.description,
-                      style: const TextStyle(
+                      latestTerritory.description,
+                      style: TextStyle(
                         fontSize: 13,
-                        color: AppColors.textSecondary,
+                        color: AppColors.textSecondaryOf(context),
                         height: 1.45,
                       ),
                     ),
@@ -132,20 +151,25 @@ class TerritoryDetailScreen extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    'Kucing Penghuni Wilayah (${residentCats.length})',
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.textPrimary,
+                  Flexible(
+                    child: Text(
+                      'Kucing Penghuni Wilayah (${residentCats.length})',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.textPrimaryOf(context),
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                  const Text(
+                  const SizedBox(width: 8),
+                  Text(
                     'Sering Terpantau',
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
-                      color: AppColors.primary,
+                      color: AppColors.primaryOf(context),
                     ),
                   ),
                 ],
@@ -153,16 +177,37 @@ class TerritoryDetailScreen extends StatelessWidget {
 
               const SizedBox(height: AppDimensions.spaceSm),
 
-              ...residentCats.map((cat) => _buildResidentCatTile(context, cat)),
+              if (residentCats.isEmpty)
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: AppColors.cardBg(context),
+                    borderRadius:
+                        BorderRadius.circular(AppDimensions.radiusCard),
+                    border: Border.all(color: AppColors.borderOf(context)),
+                  ),
+                  child: Text(
+                    'Belum ada kucing terdata di zona ini.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: AppColors.textSecondaryOf(context),
+                    ),
+                  ),
+                )
+              else
+                ...residentCats
+                    .map((cat) => _buildResidentCatTile(context, cat)),
 
               const SizedBox(height: AppDimensions.spaceLg),
 
               // Shortcut CTA: Pindai QR di Zona Ini
               PrimaryButton(
-                label: 'Pindai QR di Zona ${territory.name}',
+                label: 'Pindai QR di Zona ${latestTerritory.name}',
                 icon: Icons.qr_code_scanner_rounded,
                 onPressed: () {
-                  final initialTarget = residentCats.isNotEmpty ? residentCats.first.id : null;
+                  final initialTarget =
+                      residentCats.isNotEmpty ? residentCats.first.id : null;
                   Navigator.of(context).push(
                     MaterialPageRoute(
                       builder: (_) => QrScanScreen(initialCatId: initialTarget),
@@ -183,9 +228,9 @@ class TerritoryDetailScreen extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: AppColors.cardBg(context),
         borderRadius: BorderRadius.circular(AppDimensions.radiusCard),
-        border: Border.all(color: AppColors.borderCard),
+        border: Border.all(color: AppColors.borderOf(context)),
         boxShadow: AppDimensions.cardShadow,
       ),
       child: Row(
@@ -195,8 +240,9 @@ class TerritoryDetailScreen extends StatelessWidget {
             height: 50,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: AppColors.primaryPeach,
-              border: Border.all(color: AppColors.primary, width: 1.5),
+              color: AppColors.catAvatarBgOf(context),
+              border: Border.all(
+                  color: AppColors.primaryOf(context), width: 1.5),
             ),
             clipBehavior: Clip.antiAlias,
             child: Image.asset(
@@ -211,37 +257,43 @@ class TerritoryDetailScreen extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    Text(
-                      cat.name,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.textPrimary,
+                    Flexible(
+                      child: Text(
+                        cat.name,
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.textPrimaryOf(context),
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
                     const SizedBox(width: 6),
                     if (cat.isCollected)
-                      const Icon(Icons.check_circle_rounded, size: 14, color: AppColors.sweetSpotGreen)
+                      const Icon(Icons.check_circle_rounded,
+                          size: 14, color: AppColors.sweetSpotGreen)
                     else
-                      const Icon(Icons.help_outline_rounded, size: 14, color: AppColors.textTertiary),
+                      Icon(Icons.help_outline_rounded,
+                          size: 14, color: AppColors.textTertiaryOf(context)),
                   ],
                 ),
                 const SizedBox(height: 2),
                 Text(
                   cat.locationDetail,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
-                    color: AppColors.textSecondary,
+                    color: AppColors.textSecondaryOf(context),
                   ),
                   overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: 4),
                 Text(
                   cat.personality,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 11,
                     fontStyle: FontStyle.italic,
-                    color: AppColors.primaryPeachDark,
+                    color: AppColors.peachTextOf(context),
                   ),
                 ),
               ],
@@ -250,7 +302,7 @@ class TerritoryDetailScreen extends StatelessWidget {
           const SizedBox(width: 8),
           IconButton(
             icon: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
-            color: AppColors.textSecondary,
+            color: AppColors.textSecondaryOf(context),
             onPressed: () {
               Navigator.of(context).push(
                 MaterialPageRoute(

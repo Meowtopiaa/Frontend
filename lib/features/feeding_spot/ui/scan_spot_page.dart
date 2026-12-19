@@ -1,16 +1,89 @@
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/scanner/qr_parser.dart';
 import '../../../core/theme/meow_style.dart';
+import '../../../core/widgets/loading_indicator.dart';
 import '../../../core/widgets/meow_widgets.dart';
 import '../logic/feeding_spot_provider.dart';
 
+/// Mencegah pemindai kamera mengirim permintaan berulang untuk QR yang sama
+/// saat gagal (misalnya QR kucing `QR_WRONG_TYPE`, `QR_REVOKED`, atau `QR_INVALID`).
+class QrScanCooldown {
+  QrScanCooldown({this.cooldown = const Duration(milliseconds: 2500)});
+
+  final Duration cooldown;
+  String? _lastFailedToken;
+  DateTime? _lastFailedAt;
+
+  bool shouldIgnore(String rawToken, {DateTime? now}) {
+    final normalized = rawToken.trim();
+    if (normalized.isEmpty ||
+        _lastFailedToken == null ||
+        _lastFailedAt == null) {
+      return false;
+    }
+    if (normalized != _lastFailedToken) return false;
+    final current = now ?? DateTime.now();
+    return current.difference(_lastFailedAt!) < cooldown;
+  }
+
+  void recordFailure(String rawToken, {DateTime? now}) {
+    final normalized = rawToken.trim();
+    if (normalized.isEmpty) return;
+    _lastFailedToken = normalized;
+    _lastFailedAt = now ?? DateTime.now();
+  }
+
+  void reset() {
+    _lastFailedToken = null;
+    _lastFailedAt = null;
+  }
+}
+
+/// Memetakan kode error `mobile_scanner` ke pesan ramah pengguna dan aksi lanjutan (MEOW-27).
+({String title, String message, bool showOpenSettings})
+describeCameraScannerError(MobileScannerErrorCode code) {
+  switch (code) {
+    case MobileScannerErrorCode.permissionDenied:
+      return (
+        title: 'Izin Kamera Ditolak',
+        message:
+            'Akses kamera dibutuhkan untuk memindai QR spot. Aktifkan izin kamera di Pengaturan atau gunakan input kode manual spot.',
+        showOpenSettings: true,
+      );
+    case MobileScannerErrorCode.unsupported:
+      return (
+        title: 'Kamera Tidak Tersedia',
+        message:
+            'Perangkat ini tidak mendukung pemindai kamera langsung. Gunakan input kode manual spot di bawah.',
+        showOpenSettings: false,
+      );
+    default:
+      return (
+        title: 'Kamera Tidak Dapat Dibuka',
+        message:
+            'Kamera belum siap digunakan. Coba muat ulang kamera atau masukkan kode manual spot.',
+        showOpenSettings: true,
+      );
+  }
+}
+
 class ScanSpotPage extends StatefulWidget {
-  const ScanSpotPage({super.key, this.expectedSpotId});
+  const ScanSpotPage({
+    super.key,
+    this.expectedSpotId,
+    this.initialCatId,
+    this.initialQrToken,
+  });
+
   final String? expectedSpotId;
+  final String? initialCatId;
+  final String? initialQrToken;
+
   @override
   State<ScanSpotPage> createState() => _ScanSpotPageState();
 }
@@ -21,14 +94,22 @@ class _ScanSpotPageState extends State<ScanSpotPage>
     detectionSpeed: DetectionSpeed.noDuplicates,
     formats: [BarcodeFormat.qrCode],
   );
+  final _scanCooldown = QrScanCooldown();
   bool _cameraEnabled = false;
   bool _busy = false;
   bool _torch = false;
   String? _error;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    final initialToken = widget.initialQrToken?.trim();
+    if (initialToken != null && initialToken.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _openToken(initialToken);
+      });
+    }
   }
 
   @override
@@ -45,9 +126,10 @@ class _ScanSpotPageState extends State<ScanSpotPage>
     super.dispose();
   }
 
-  Future<void> _openToken(String rawToken) async {
+  Future<void> _openToken(String rawToken, {bool fromCamera = false}) async {
     final trimmed = rawToken.trim();
     if (_busy || trimmed.isEmpty) return;
+    if (fromCamera && _scanCooldown.shouldIgnore(trimmed)) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -63,10 +145,15 @@ class _ScanSpotPageState extends State<ScanSpotPage>
       await context.read<FeedingSpotProvider>().openSession(
         normalizedToken,
         expectedSpotId: widget.expectedSpotId,
+        catId: widget.initialCatId,
       );
+      _scanCooldown.reset();
       if (_cameraEnabled) await _controller.stop();
       if (mounted) context.pushReplacement('/feeding/record');
     } catch (e) {
+      if (fromCamera) {
+        _scanCooldown.recordFailure(trimmed);
+      }
       if (mounted) {
         setState(() {
           _error = e.toString().replaceFirst('Bad state: ', '');
@@ -76,47 +163,51 @@ class _ScanSpotPageState extends State<ScanSpotPage>
     }
   }
 
+  Future<void> _openAppSettings() async {
+    try {
+      final opened = await Geolocator.openAppSettings();
+      if (!opened && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Buka Pengaturan perangkat lalu izinkan akses Kamera untuk Meowtopia.',
+            ),
+          ),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Gunakan input kode manual spot bila pengaturan tidak bisa dibuka otomatis.',
+            ),
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _retryCamera() async {
+    _scanCooldown.reset();
+    setState(() {
+      _error = null;
+      _cameraEnabled = true;
+    });
+    try {
+      await _controller.start();
+    } catch (_) {}
+  }
+
   Future<void> _manualInput() async {
-    final input = TextEditingController();
     final token = await showDialog<String>(
       context: context,
-      builder: (dialog) => AlertDialog(
-        title: const Text('Input Kode Manual Spot'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text(
-              'Masukkan kode manual spot (contoh: SPOT-TULT-01) yang tertera pada stiker lokasi atau token QR resmi (MTP1.S.*) apabila QR rusak atau tidak terbaca kamera.',
-              style: TextStyle(fontSize: 13, height: 1.5),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: input,
-              autofocus: true,
-              textCapitalization: TextCapitalization.characters,
-              decoration: const InputDecoration(
-                labelText: 'Kode manual spot / Token QR',
-                hintText: 'Contoh: SPOT-TULT-01',
-              ),
-              onSubmitted: (value) => Navigator.pop(dialog, value),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialog, input.text),
-            child: const Text('Gunakan Kode'),
-          ),
-        ],
-      ),
+      builder: (_) => const _ManualSpotCodeDialog(),
     );
-    // Dispose after the dialog's exit animation has detached its text field.
-    Future<void>.delayed(const Duration(milliseconds: 300), input.dispose);
-    if (token != null && mounted) await _openToken(token);
+    if (token != null && mounted) {
+      _scanCooldown.reset();
+      await _openToken(token, fromCamera: false);
+    }
   }
 
   @override
@@ -125,15 +216,18 @@ class _ScanSpotPageState extends State<ScanSpotPage>
     final selected = widget.expectedSpotId == null
         ? null
         : provider.spotById(widget.expectedSpotId!);
+    final screenH = MediaQuery.sizeOf(context).height;
+    final viewportHeight = (screenH * 0.52).clamp(300.0, 460.0);
+
     return MeowPage(
       title: 'Pindai QR Spot',
       child: ListView(
-        padding: MeowPage.scrollPadding(context, top: 0, bottom: 24),
+        padding: MeowPage.scrollPadding(context, top: 8, bottom: 24),
         children: [
           ClipRRect(
-            borderRadius: BorderRadius.circular(26),
+            borderRadius: BorderRadius.circular(24),
             child: SizedBox(
-              height: 610,
+              height: viewportHeight,
               child: Stack(
                 children: [
                   Positioned.fill(
@@ -143,289 +237,275 @@ class _ScanSpotPageState extends State<ScanSpotPage>
                             onDetect: (capture) {
                               if (capture.barcodes.isNotEmpty) {
                                 final value = capture.barcodes.first.rawValue;
-                                if (value != null) _openToken(value);
+                                if (value != null) {
+                                  _openToken(value, fromCamera: true);
+                                }
                               }
                             },
-                            errorBuilder: (context, error, child) => Container(
-                              color: MeowStyle.slate,
-                              alignment: Alignment.center,
-                              padding: const EdgeInsets.all(24),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const Icon(
-                                    Icons.no_photography_outlined,
-                                    color: MeowStyle.peach,
-                                    size: 40,
-                                  ),
-                                  const SizedBox(height: 12),
-                                  const Text(
-                                    'Kamera tidak tersedia atau izin kamera ditolak. Berikan izin kamera di pengaturan perangkat, atau gunakan input kode manual spot di bawah.',
-                                    textAlign: TextAlign.center,
-                                    style: TextStyle(
-                                      color: Colors.white,
-                                      height: 1.6,
+                            errorBuilder: (context, error, child) {
+                              final info = describeCameraScannerError(
+                                error.errorCode,
+                              );
+                              return Container(
+                                color: const Color(0xFF231914),
+                                alignment: Alignment.center,
+                                padding: const EdgeInsets.all(22),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(
+                                      Icons.no_photography_outlined,
+                                      color: MeowStyle.peach,
+                                      size: 38,
                                     ),
-                                  ),
-                                  const SizedBox(height: 14),
-                                  FilledButton.icon(
-                                    style: FilledButton.styleFrom(
-                                      backgroundColor: MeowStyle.orange,
-                                      foregroundColor: Colors.white,
+                                    const SizedBox(height: 12),
+                                    Text(
+                                      info.title,
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 15,
+                                      ),
                                     ),
-                                    onPressed: _busy ? null : _manualInput,
-                                    icon: const Icon(Icons.pin_outlined, size: 18),
-                                    label: const Text('Input Kode Manual Spot'),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          )
-                        : Image.asset(
-                            'assets/images/figma/spot-scan-background.png',
-                            fit: BoxFit.cover,
-                          ),
-                  ),
-                  const Positioned.fill(
-                    child: IgnorePointer(
-                      child: ColoredBox(color: Color(0x66303948)),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            IconButton(
-                              tooltip: 'Tutup pemindai',
-                              style: IconButton.styleFrom(
-                                backgroundColor: MeowStyle.slate,
-                                foregroundColor: Colors.white,
-                              ),
-                              onPressed: () => context.canPop()
-                                  ? context.pop()
-                                  : context.go('/feeding'),
-                              icon: const Icon(Icons.close_rounded),
-                            ),
-                            TextButton.icon(
-                              style: TextButton.styleFrom(
-                                backgroundColor: MeowStyle.slate,
-                                foregroundColor: Colors.white,
-                                minimumSize: const Size(120, 44),
-                              ),
-                              onPressed: !_cameraEnabled
-                                  ? null
-                                  : () async {
-                                      try {
-                                        await _controller.toggleTorch();
-                                        if (mounted) {
-                                          setState(() => _torch = !_torch);
-                                        }
-                                      } catch (_) {
-                                        if (mounted) {
-                                          setState(
-                                            () => _error = 'Flash tidak tersedia di perangkat ini.',
-                                          );
-                                        }
-                                      }
-                                    },
-                              icon: Icon(
-                                _torch
-                                    ? Icons.flash_on_rounded
-                                    : Icons.flash_off_rounded,
-                                color: MeowStyle.peach,
-                                size: 18,
-                              ),
-                              label: Text(
-                                _torch ? 'FLASH: ON' : 'FLASH: OFF',
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 11,
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      info.message,
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(
+                                        color: Color(0xFFE8DED4),
+                                        fontSize: 12.5,
+                                        height: 1.45,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 14),
+                                    Wrap(
+                                      spacing: 8,
+                                      runSpacing: 8,
+                                      alignment: WrapAlignment.center,
+                                      children: [
+                                        if (info.showOpenSettings)
+                                          OutlinedButton.icon(
+                                            style: OutlinedButton.styleFrom(
+                                              foregroundColor: Colors.white,
+                                              side: const BorderSide(
+                                                color: MeowStyle.peach,
+                                              ),
+                                            ),
+                                            onPressed: _openAppSettings,
+                                            icon: const Icon(
+                                              Icons.settings_outlined,
+                                              size: 17,
+                                            ),
+                                            label: const Text(
+                                              'Buka Pengaturan',
+                                            ),
+                                          ),
+                                        TextButton.icon(
+                                          style: TextButton.styleFrom(
+                                            foregroundColor: MeowStyle.peach,
+                                          ),
+                                          onPressed: _busy
+                                              ? null
+                                              : _retryCamera,
+                                          icon: const Icon(
+                                            Icons.refresh_rounded,
+                                            size: 17,
+                                          ),
+                                          label: const Text('Coba Lagi'),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
                                 ),
-                              ),
-                            ),
-                            IconButton(
-                              tooltip: 'Panduan scan',
-                              style: IconButton.styleFrom(
-                                backgroundColor: MeowStyle.slate,
-                                foregroundColor: Colors.white,
-                              ),
-                              onPressed: () => showDialog<void>(
-                                context: context,
-                                builder: (dialog) => AlertDialog(
-                                  title: const Text('Pindai QR spot resmi'),
-                                  content: const Text(
-                                    'Pastikan spot aktif dan QR terlihat jelas. QR kucing tidak berlaku untuk kegiatan pemberian makan. Jangan memindai foto QR milik orang lain.',
-                                  ),
-                                  actions: [
-                                    TextButton(
-                                      onPressed: () => Navigator.pop(dialog),
-                                      child: const Text('Mengerti'),
+                              );
+                            },
+                          )
+                        : Material(
+                            color: const Color(0xFF231914),
+                            child: InkWell(
+                              onTap: _busy
+                                  ? null
+                                  : () => setState(() => _cameraEnabled = true),
+                              child: Center(
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Container(
+                                      width: 68,
+                                      height: 68,
+                                      decoration: BoxDecoration(
+                                        color: MeowStyle.orange.withValues(
+                                          alpha: 0.18,
+                                        ),
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child: const Icon(
+                                        Icons.qr_code_scanner_rounded,
+                                        size: 34,
+                                        color: MeowStyle.peach,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 14),
+                                    const Text(
+                                      'Ketuk untuk membuka kamera',
+                                      style: TextStyle(
+                                        color: Color(0xFFEAE0D6),
+                                        fontWeight: FontWeight.w500,
+                                        fontSize: 13.5,
+                                      ),
                                     ),
                                   ],
                                 ),
                               ),
-                              icon: const Icon(Icons.info_outline_rounded),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 25),
-                        MeowPill(
-                          _busy
-                              ? 'MEMERIKSA QR…'
-                              : _cameraEnabled
-                              ? 'SIAP MEMINDAI'
-                              : 'PRATINJAU PEMINDAI',
-                          color: MeowStyle.orange,
-                          foreground: Colors.white,
-                          icon: Icons.circle,
-                        ),
-                        const SizedBox(height: 12),
-                        Expanded(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 20),
-                            child: CustomPaint(
-                              painter: _ScanFramePainter(),
-                              child: Center(
-                                child: Container(
-                                  height: 2,
-                                  margin: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                  ),
-                                  decoration: const BoxDecoration(
-                                    gradient: LinearGradient(
-                                      colors: [
-                                        Colors.transparent,
-                                        MeowStyle.orange,
-                                        Colors.transparent,
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
                             ),
                           ),
+                  ),
+                  if (_cameraEnabled)
+                    IgnorePointer(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(44, 54, 44, 62),
+                        child: CustomPaint(
+                          painter: _ScanFramePainter(),
+                          child: const SizedBox.expand(),
                         ),
-                        const SizedBox(height: 24),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 20,
-                            vertical: 12,
-                          ),
+                      ),
+                    ),
+                  if (_cameraEnabled)
+                    Positioned(
+                      top: 14,
+                      right: 14,
+                      child: IconButton.filled(
+                        tooltip: _torch ? 'Matikan flash' : 'Nyalakan flash',
+                        style: IconButton.styleFrom(
+                          backgroundColor: Colors.black.withValues(alpha: 0.52),
+                          foregroundColor: Colors.white,
+                          minimumSize: const Size(44, 44),
+                        ),
+                        onPressed: () async {
+                          try {
+                            await _controller.toggleTorch();
+                            if (mounted) setState(() => _torch = !_torch);
+                          } catch (_) {
+                            if (mounted) {
+                              setState(
+                                () => _error =
+                                    'Flash tidak tersedia di perangkat ini.',
+                              );
+                            }
+                          }
+                        },
+                        icon: Icon(
+                          _torch
+                              ? Icons.flash_on_rounded
+                              : Icons.flash_off_rounded,
+                          size: 20,
+                        ),
+                      ),
+                    ),
+                  if (_cameraEnabled)
+                    const Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      height: 84,
+                      child: IgnorePointer(
+                        child: DecoratedBox(
                           decoration: BoxDecoration(
-                            color: MeowStyle.slate,
-                            borderRadius: BorderRadius.circular(40),
-                          ),
-                          child: Text(
-                            selected == null
-                                ? 'Arahkan kamera ke QR Code\ndi feeding spot resmi'
-                                : 'Pindai QR untuk\n${selected.name}',
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w600,
-                              fontSize: 14,
-                              height: 1.4,
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                Colors.transparent,
+                                Color(0xB31B130E),
+                              ],
                             ),
                           ),
                         ),
-                        const SizedBox(height: 18),
-                        const GlassCard(
-                          color: MeowStyle.slate,
-                          padding: EdgeInsets.all(14),
-                          child: Row(
-                            children: [
-                              IconBubble(
-                                Icons.qr_code_2_rounded,
-                                color: Color(0xFF634633),
-                                foreground: MeowStyle.peach,
-                                size: 34,
-                              ),
-                              SizedBox(width: 12),
-                              Expanded(
-                                child: Text(
-                                  'QR fisik terpasang pada shelter pakan atau dispenser resmi.',
-                                  style: TextStyle(
-                                    color: Color(0xFFE2E7FF),
-                                    fontSize: 12,
-                                    height: 1.5,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
+                      ),
+                    ),
+                  Positioned(
+                    left: 16,
+                    right: 16,
+                    bottom: 16,
+                    child: IgnorePointer(
+                      child: Text(
+                        selected == null
+                            ? 'Arahkan ke QR di spot pakan'
+                            : 'Pindai QR ${selected.name}',
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
                         ),
-                        const SizedBox(height: 12),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: OutlinedButton.icon(
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor: Colors.white,
-                                  backgroundColor: MeowStyle.slate,
-                                  minimumSize: const Size(0, 48),
-                                  side: BorderSide.none,
-                                ),
-                                onPressed: _busy ? null : _manualInput,
-                                icon: const Icon(
-                                  Icons.pin_outlined,
-                                  color: MeowStyle.mint,
-                                  size: 20,
-                                ),
-                                label: const Text(
-                                  'Input kode manual spot',
-                                  style: TextStyle(fontSize: 12),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            IconButton.filled(
-                              tooltip: 'Aktifkan kamera pemindai',
-                              style: IconButton.styleFrom(
-                                backgroundColor: MeowStyle.orange,
-                                minimumSize: const Size(48, 48),
-                              ),
-                              onPressed: () =>
-                                  setState(() => _cameraEnabled = true),
-                              icon: const Icon(Icons.camera_alt_outlined),
-                            ),
-                          ],
-                        ),
-                      ],
+                      ),
                     ),
                   ),
+                  if (_busy)
+                    const Positioned.fill(
+                      child: ColoredBox(
+                        color: Colors.black54,
+                        child: LoadingIndicator(
+                          message: 'Memeriksa QR spot',
+                          onDark: true,
+                          compact: true,
+                          size: 124,
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),
           ),
           if (_error != null) ...[
-            const SizedBox(height: 14),
+            const SizedBox(height: 12),
             FeedingError(_error!),
           ],
-          const SizedBox(height: 18),
-          if (!_cameraEnabled)
-            MeowButton(
-              label: 'Aktifkan kamera',
-              icon: Icons.camera_alt_outlined,
-              onPressed: () => setState(() => _cameraEnabled = true),
-            ),
-          if (provider.isDemo) ...[
-            const SizedBox(height: 12),
-            MeowButton(
-              label: 'Coba QR contoh',
-              icon: Icons.science_outlined,
-              secondary: true,
-              busy: _busy,
-              onPressed: () =>
-                  _openToken(selected?.qrToken ?? 'MTP1.S.SPOT-TULT-01'),
+          const SizedBox(height: 14),
+          if (!_cameraEnabled) ...[
+            FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: MeowStyle.orange,
+                foregroundColor: Colors.white,
+                elevation: 0,
+                minimumSize: const Size(double.infinity, 48),
+                shape: const StadiumBorder(),
+              ),
+              onPressed: _busy
+                  ? null
+                  : () => setState(() => _cameraEnabled = true),
+              icon: const Icon(Icons.camera_alt_outlined, size: 19),
+              label: const Text('Aktifkan Kamera'),
             ),
             const SizedBox(height: 10),
-            const Text(
-              'QR contoh membuka sesi lokal tanpa mengirim data ke server.',
-              style: TextStyle(fontSize: 11, color: MeowStyle.brown),
-              textAlign: TextAlign.center,
+          ],
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: MeowStyle.ink,
+              backgroundColor: Colors.white,
+              side: const BorderSide(color: Color(0xFFEBE2D7)),
+              minimumSize: const Size(double.infinity, 48),
+              shape: const StadiumBorder(),
+            ),
+            onPressed: _busy ? null : _manualInput,
+            icon: const Icon(
+              Icons.pin_outlined,
+              color: MeowStyle.orangeDark,
+              size: 19,
+            ),
+            label: const Text('Input kode manual spot'),
+          ),
+          if (provider.isDemo) ...[
+            const SizedBox(height: 10),
+            TextButton.icon(
+              onPressed: _busy
+                  ? null
+                  : () => _openToken(selected?.qrToken ?? 'MTP1.S.SPOT-TULT-01'),
+              icon: const Icon(Icons.science_outlined, size: 18),
+              label: const Text('Coba QR contoh'),
             ),
           ],
         ],
@@ -437,13 +517,14 @@ class _ScanSpotPageState extends State<ScanSpotPage>
 class FeedingError extends StatelessWidget {
   const FeedingError(this.message, {super.key});
   final String message;
+
   @override
   Widget build(BuildContext context) => Semantics(
     liveRegion: true,
     child: Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFE9E8),
+        color: const Color(0xFFFFECEA),
         borderRadius: BorderRadius.circular(14),
       ),
       child: Row(
@@ -460,8 +541,8 @@ class FeedingError extends StatelessWidget {
               message,
               style: const TextStyle(
                 color: MeowStyle.danger,
-                fontSize: 12,
-                height: 1.5,
+                fontSize: 12.5,
+                height: 1.45,
               ),
             ),
           ),
@@ -477,10 +558,10 @@ class _ScanFramePainter extends CustomPainter {
     final paint = Paint()
       ..color = MeowStyle.orange
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 5
+      ..strokeWidth = 4
       ..strokeCap = StrokeCap.round;
-    final rect = Rect.fromLTWH(4, 4, size.width - 8, size.height - 8);
-    const length = 28.0;
+    final rect = Rect.fromLTWH(2, 2, size.width - 4, size.height - 4);
+    const length = 26.0;
     for (final corner in [
       rect.topLeft,
       rect.topRight,
@@ -496,4 +577,91 @@ class _ScanFramePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class _ManualSpotCodeDialog extends StatefulWidget {
+  const _ManualSpotCodeDialog();
+
+  @override
+  State<_ManualSpotCodeDialog> createState() => _ManualSpotCodeDialogState();
+}
+
+class _ManualSpotCodeDialogState extends State<_ManualSpotCodeDialog> {
+  final TextEditingController _input = TextEditingController();
+
+  @override
+  void dispose() {
+    _input.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: const Color(0xFFFFFBF7),
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+      title: const Text(
+        'Input Kode Manual Spot',
+        style: TextStyle(
+          fontSize: 18,
+          fontWeight: FontWeight.w700,
+          color: MeowStyle.ink,
+        ),
+      ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text(
+            'Ketik kode yang tertera di poster spot pakan (contoh: SPOT-TULT-01).',
+            style: TextStyle(
+              fontSize: 13,
+              height: 1.45,
+              color: MeowStyle.brown,
+            ),
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: _input,
+            autofocus: true,
+            textCapitalization: TextCapitalization.characters,
+            decoration: InputDecoration(
+              filled: true,
+              fillColor: Colors.white,
+              labelText: 'Kode spot',
+              hintText: 'Contoh: SPOT-TULT-01',
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: const BorderSide(color: Color(0xFFEBE2D7)),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: const BorderSide(
+                  color: MeowStyle.orange,
+                  width: 1.4,
+                ),
+              ),
+            ),
+            onSubmitted: (value) => Navigator.pop(context, value),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Batal'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: MeowStyle.orange,
+            foregroundColor: Colors.white,
+            elevation: 0,
+            shape: const StadiumBorder(),
+          ),
+          onPressed: () => Navigator.pop(context, _input.text),
+          child: const Text('Gunakan Kode'),
+        ),
+      ],
+    );
+  }
 }

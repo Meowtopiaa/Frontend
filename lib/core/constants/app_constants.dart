@@ -32,9 +32,9 @@ class AppConstants {
   static const Color primaryLight = Color(0xFFFFECE2);
   static const Color secondaryColor = Color(0xFF2C3E50); // Deep slate
   static const Color accentTeal = Color(0xFF2EC4B6);
-  static const Color backgroundColor = Color(0xFFFAF8FF);
+  static const Color backgroundColor = Color(0xFFFAF6F0);
   static const Color cardColor = Colors.white;
-  static const Color textPrimary = Color(0xFF131B2E);
+  static const Color textPrimary = Color(0xFF231914);
   static const Color textSecondary = Color(0xFF584237);
   static const Color dangerColor = Color(0xFFEF4444);
   static const Color successColor = Color(0xFF10B981);

@@ -3,11 +3,11 @@ import 'activity_entry.dart';
 
 List<ActivityEntry> previewActivities(DateTime now) => [
   ActivityEntry(
-    id: 'preview-identification',
-    feature: AppFeature.identification,
-    title: 'Mengenali Oyen',
-    description: 'Identifikasi melalui QR kalung',
-    status: 'Dikenali',
+    id: 'preview-social',
+    feature: AppFeature.social,
+    title: 'Mengulas Oyen di Katalog',
+    description: 'AI Overview diperbarui dari ulasanmu',
+    status: 'Dipublikasikan',
     createdAt: now.subtract(const Duration(minutes: 35)),
   ),
   ActivityEntry(

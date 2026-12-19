@@ -42,7 +42,7 @@ class _CaptureEvidencePageState extends State<CaptureEvidencePage>
       );
       final controller = CameraController(
         device,
-        ResolutionPreset.high,
+        ResolutionPreset.medium,
         enableAudio: false,
       );
       _camera = controller;
@@ -85,9 +85,9 @@ class _CaptureEvidencePageState extends State<CaptureEvidencePage>
     try {
       final file = await _camera!.takePicture();
       final bytes = await file.readAsBytes();
-      if (bytes.length > 10 * 1024 * 1024) {
+      if (bytes.length > 5 * 1024 * 1024) {
         throw StateError(
-          'Foto melebihi batas 10 MB. Ambil ulang dengan resolusi lebih rendah.',
+          'Foto melebihi batas 5 MB. Ambil ulang dengan pencahayaan standar.',
         );
       }
       if (mounted) {
@@ -120,15 +120,16 @@ class _CaptureEvidencePageState extends State<CaptureEvidencePage>
       child: Column(
         children: [
           const Text(
-            'Pastikan mangkuk dan pakan terlihat jelas. Foto diambil langsung dari kamera, tanpa galeri.',
-            style: TextStyle(color: MeowStyle.brown, fontSize: 13, height: 1.5),
+            'Arahkan kamera ke mangkuk yang sudah terisi pakan.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: MeowStyle.brown, fontSize: 13, height: 1.45),
           ),
           const SizedBox(height: 18),
           Expanded(
             child: ClipRRect(
               borderRadius: BorderRadius.circular(24),
               child: Container(
-                color: MeowStyle.slate,
+                color: const Color(0xFF231914),
                 alignment: Alignment.center,
                 width: double.infinity,
                 child: _camera?.value.isInitialized == true

@@ -350,7 +350,7 @@ class _AdoptionPickupPageState extends State<AdoptionPickupPage> {
           orElse: () => null,
         );
     final cat = provider.readyCats.cast().firstWhere(
-          (c) => c.id == widget.catId,
+          (c) => c.id == widget.catId.toString(),
           orElse: () => null,
         );
     final String catName = app?.catName ?? cat?.name ?? 'Kucing pilihanmu';
