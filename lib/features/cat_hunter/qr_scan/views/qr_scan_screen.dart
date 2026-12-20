@@ -90,9 +90,16 @@ class _QrScanScreenState extends State<QrScanScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (!_cameraEnabled) return;
-    if (state == AppLifecycleState.inactive) {
-      _scannerController.stop();
-    } else if (state == AppLifecycleState.resumed && _active && !_isChecking) {
+    if (state == AppLifecycleState.paused) {
+      if (_scannerController.value.isRunning &&
+          !_scannerController.value.isStarting) {
+        _scannerController.stop();
+      }
+    } else if (state == AppLifecycleState.resumed &&
+        _active &&
+        !_isChecking &&
+        !_scannerController.value.isRunning &&
+        !_scannerController.value.isStarting) {
       _scannerController.start();
     }
   }
@@ -337,7 +344,7 @@ class _QrScanScreenState extends State<QrScanScreen>
                           }
                         }
                       },
-                      errorBuilder: (context, error, child) => const ColoredBox(
+                      errorBuilder: (context, error) => const ColoredBox(
                         color: Color(0xFF1E1E24),
                         child: Center(
                           child: Padding(

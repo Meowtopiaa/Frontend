@@ -24,8 +24,8 @@ dependencies:
   shared_preferences: ^2.3.2
 
   # QR Scanner, Camera & Media
-  mobile_scanner: ^5.2.3
-  camera: ^0.11.0+1
+  mobile_scanner: ^7.5.1
+  camera: ^0.12.2
   image_picker: ^1.1.2
 
   # Location & Maps

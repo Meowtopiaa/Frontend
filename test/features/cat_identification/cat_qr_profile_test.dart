@@ -10,6 +10,8 @@ import 'package:meowtopia/features/cat/ui/cat_detail_page.dart';
 import 'package:meowtopia/features/cat_identification/logic/identification_provider.dart';
 import 'package:meowtopia/features/cat_identification/ui/result_page.dart';
 import 'package:meowtopia/features/cat_identification/ui/scan_qr_page.dart';
+import 'package:meowtopia/features/feeding_spot/logic/feeding_spot_provider.dart';
+import 'package:meowtopia/features/feeding_spot/ui/record_feeding_page.dart';
 
 void main() {
   group('CatModel & QR Identification Tests', () {
@@ -141,8 +143,8 @@ void main() {
       expect(find.text('Buka Profil Lengkap Kucing'), findsOneWidget);
     });
 
-    testWidgets('ScanQrPage meneruskan kode spot pakan ke alur feeding spot', (tester) async {
-      String? capturedToken;
+    testWidgets('ScanQrPage membuka sesi spot langsung dan tidak macet saat kembali', (tester) async {
+      final feedingProvider = FeedingSpotProvider(isDemo: true);
       final router = GoRouter(
         initialLocation: '/identify',
         routes: [
@@ -151,11 +153,8 @@ void main() {
             builder: (_, __) => const ScanQrPage(),
           ),
           GoRoute(
-            path: '/feeding/scan',
-            builder: (_, state) {
-              capturedToken = state.uri.queryParameters['qr_token'];
-              return const Scaffold(body: Text('SPOT_ROUTE_OK'));
-            },
+            path: '/feeding/record',
+            builder: (_, __) => const RecordFeedingPage(),
           ),
         ],
       );
@@ -168,6 +167,9 @@ void main() {
               create: (_) => IdentificationProvider(),
             ),
             ChangeNotifierProvider<CatProvider>(create: (_) => CatProvider()),
+            ChangeNotifierProvider<FeedingSpotProvider>.value(
+              value: feedingProvider,
+            ),
           ],
           child: MaterialApp.router(routerConfig: router),
         ),
@@ -178,10 +180,20 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'SPOT-TULT-01');
       await tester.tap(find.text('Cari'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
 
-      expect(find.text('SPOT_ROUTE_OK'), findsOneWidget);
-      expect(capturedToken, 'SPOT-TULT-01');
+      expect(find.text('Catat Pemberian Makan'), findsOneWidget);
+      expect(feedingProvider.session?.spot.code, 'SPOT-TULT-01');
+
+      // Kembali tanpa submit -> scanner tidak macet dan sesi draft dibersihkan
+      router.pop();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+
+      expect(find.byType(ScanQrPage), findsOneWidget);
+      expect(find.textContaining('Memverifikasi kode'), findsNothing);
+      expect(feedingProvider.session, isNull);
     });
   });
 }

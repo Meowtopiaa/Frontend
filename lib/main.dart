@@ -19,7 +19,7 @@ void main() {
   runApp(
     MultiProvider(
       providers: [
-        ChangeNotifierProvider(create: (_) => AuthProvider()),
+        ChangeNotifierProvider(create: (_) => AuthProvider()..checkAuthStatus()),
         ChangeNotifierProvider(create: (_) => CatProvider()),
         ChangeNotifierProvider(create: (_) => FeedingSpotProvider()),
         ChangeNotifierProvider(create: (_) => CatHunterProvider()),

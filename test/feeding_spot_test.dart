@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
@@ -19,6 +20,7 @@ import 'package:meowtopia/features/feeding_spot/data/feeding_spot_model.dart';
 import 'package:meowtopia/features/feeding_spot/data/feeding_spot_service.dart';
 import 'package:meowtopia/features/feeding_spot/feeding_spot_actions.dart';
 import 'package:meowtopia/features/feeding_spot/logic/feeding_spot_provider.dart';
+import 'package:meowtopia/features/feeding_spot/ui/capture_evidence_page.dart';
 import 'package:meowtopia/features/feeding_spot/ui/feeding_history_page.dart';
 import 'package:meowtopia/features/feeding_spot/ui/feeding_spot_detail_page.dart';
 import 'package:meowtopia/features/feeding_spot/ui/feeding_spot_list_page.dart';
@@ -26,6 +28,7 @@ import 'package:meowtopia/features/feeding_spot/ui/feeding_submission_page.dart'
 import 'package:meowtopia/features/feeding_spot/ui/feeding_widgets.dart';
 import 'package:meowtopia/features/feeding_spot/ui/record_feeding_page.dart';
 import 'package:meowtopia/features/feeding_spot/ui/scan_spot_page.dart';
+import 'package:meowtopia/features/feeding_spot/ui/share_spot_sheet.dart';
 
 void main() {
   group('QR Parser Unit Tests (MEOW-27 & MEOW-28)', () {
@@ -1139,6 +1142,187 @@ void main() {
 
         expect(find.text('Masuk untuk melihat riwayat'), findsOneWidget);
         expect(find.text('Masuk ke akun'), findsOneWidget);
+      },
+    );
+
+    test('buildSpotShareUrl dan buildSpotShareMessage membentuk tautan publik dan teks ajakan rapi', () {
+      const spot = FeedingSpotModel(
+        id: 'spot-share-1',
+        name: 'Spot Pakan TULT',
+        code: 'SPOT-TULT-01',
+        qrToken: 'SECRET_QR_TOKEN',
+        locationName: 'Telkom University Landmark Tower (TULT)',
+        latitude: -6.9693,
+        longitude: 107.62815,
+        status: 'ACTIVE',
+        bowlCondition: 'EMPTY',
+        cats: [
+          SpotCatInfo(id: 'c1', uniqueCode: 'CAT-1', name: 'Oyen'),
+          SpotCatInfo(id: 'c2', uniqueCode: 'CAT-2', name: 'Kuro'),
+        ],
+      );
+
+      final publicUrl = buildSpotShareUrl(
+        spot,
+        isDemo: false,
+        apiBaseUrl: 'https://meowtopia-uat.trycloudflare.com/api/v1',
+      );
+      expect(
+        publicUrl,
+        'https://meowtopia-uat.trycloudflare.com/spots/SPOT-TULT-01',
+      );
+
+      final localFallback = buildSpotShareUrl(
+        spot,
+        isDemo: false,
+        apiBaseUrl: 'http://10.0.2.2:8000/api/v1',
+      );
+      expect(localFallback, contains('https://maps.google.com/?q='));
+
+      final msg = buildSpotShareMessage(
+        spot,
+        isDemo: false,
+        apiBaseUrl: 'https://meowtopia-uat.trycloudflare.com/api/v1',
+      );
+      expect(msg, contains('Spot Pakan TULT'));
+      expect(msg, contains('Oyen dan Kuro'));
+      expect(msg, contains('SPOT-TULT-01'));
+      expect(msg, contains(publicUrl));
+      expect(msg, isNot(contains('SECRET_QR_TOKEN')));
+      expect(msg, isNot(contains('—')));
+    });
+
+    testWidgets(
+      'FeedingSpotDetailPage membuka ShareSpotSheet dengan opsi WA, IG Story, IG, Lainnya, dan Salin Link',
+      (tester) async {
+        tester.view.physicalSize = const Size(360, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final provider = FeedingSpotProvider(isDemo: true);
+        final spot = provider.spots.first;
+        await tester.pumpWidget(
+          ChangeNotifierProvider<FeedingSpotProvider>.value(
+            value: provider,
+            child: MaterialApp(home: FeedingSpotDetailPage(spotId: spot.id)),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+
+        await tester.tap(find.byTooltip('Bagikan spot'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 450));
+
+        expect(find.text('Bagikan Spot'), findsOneWidget);
+        expect(find.text('WhatsApp'), findsOneWidget);
+        expect(find.text('IG Story'), findsOneWidget);
+        expect(find.text('Instagram'), findsOneWidget);
+        expect(find.text('Lainnya'), findsOneWidget);
+        expect(find.text('Salin Link'), findsOneWidget);
+
+        String? copiedText;
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copiedText = (call.arguments as Map?)?['text']?.toString();
+          }
+          return null;
+        });
+        addTearDown(() {
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+              .setMockMethodCallHandler(SystemChannels.platform, null);
+        });
+
+        await tester.tap(find.text('Salin Link'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 450));
+
+        expect(copiedText, isNotNull);
+        expect(copiedText, contains(spot.name));
+        expect(copiedText, contains(spot.code));
+        expect(find.text('Tautan dan info spot disalin.'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'CaptureEvidencePage menyediakan tombol fallback kamera perangkat saat pratinjau gagal',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        await tester.pumpWidget(
+          const MaterialApp(home: CaptureEvidencePage()),
+        );
+        await tester.pump(const Duration(milliseconds: 250));
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        await tester.pump();
+
+        expect(find.text('Buka Kamera Perangkat'), findsOneWidget);
+        expect(find.text('Coba Lagi'), findsOneWidget);
+        expect(find.text('Buka Pengaturan'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'Scan spot lalu Back dari RecordFeedingPage tidak membuat scanner macet dan membersihkan sesi draft',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final provider = FeedingSpotProvider(isDemo: true);
+        final initialHistoryCount = provider.history.length;
+        final router = GoRouter(
+          initialLocation: '/feeding/scan',
+          routes: [
+            GoRoute(
+              path: '/feeding/scan',
+              builder: (_, __) => const ScanSpotPage(),
+            ),
+            GoRoute(
+              path: '/feeding/record',
+              builder: (_, __) => const RecordFeedingPage(),
+            ),
+          ],
+        );
+        addTearDown(router.dispose);
+
+        await tester.pumpWidget(
+          ChangeNotifierProvider<FeedingSpotProvider>.value(
+            value: provider,
+            child: MaterialApp.router(routerConfig: router),
+          ),
+        );
+        await tester.pump();
+
+        // Buka input kode manual dan masukkan kode spot valid
+        await tester.tap(find.text('Input kode manual spot'));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField), 'SPOT-TULT-01');
+        await tester.tap(find.text('Gunakan Kode'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+
+        expect(find.text('Catat Pemberian Makan'), findsOneWidget);
+        expect(provider.session, isNotNull);
+
+        // Kembali tanpa mengisi atau submit form
+        router.pop();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+
+        expect(find.byType(ScanSpotPage), findsOneWidget);
+        expect(find.text('Memverifikasi kode...'), findsNothing);
+        expect(find.text('Input kode manual spot'), findsOneWidget);
+        expect(provider.session, isNull);
+        expect(provider.history.length, initialHistoryCount);
       },
     );
   });

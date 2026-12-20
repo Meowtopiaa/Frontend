@@ -340,6 +340,12 @@ class FeedingSpotProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  void clearSession() {
+    if (session == null) return;
+    session = null;
+    notifyListeners();
+  }
+
   Future<FeedingSession> openSession(
     String rawToken, {
     String? expectedSpotId,

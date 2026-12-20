@@ -590,6 +590,30 @@ class _ProfilePageState extends State<ProfilePage> {
                 icon: Icons.logout_rounded,
                 secondary: true,
                 onPressed: () async {
+                  final confirmed = await showDialog<bool>(
+                    context: context,
+                    builder: (dialogCtx) => AlertDialog(
+                      title: const Text('Keluar dari akun?'),
+                      content: const Text(
+                        'Kamu perlu masuk lagi untuk mencatat pemberian pakan dan melihat poinmu.',
+                      ),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(dialogCtx, false),
+                          child: const Text('Batal'),
+                        ),
+                        FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: MeowStyle.orange,
+                            foregroundColor: Colors.white,
+                          ),
+                          onPressed: () => Navigator.pop(dialogCtx, true),
+                          child: const Text('Keluar'),
+                        ),
+                      ],
+                    ),
+                  );
+                  if (confirmed != true || !context.mounted) return;
                   try {
                     await auth.logout();
                     if (context.mounted) {
