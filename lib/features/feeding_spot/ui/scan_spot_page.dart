@@ -90,19 +90,25 @@ class ScanSpotPage extends StatefulWidget {
 
 class _ScanSpotPageState extends State<ScanSpotPage>
     with WidgetsBindingObserver {
-  final _controller = MobileScannerController(
-    detectionSpeed: DetectionSpeed.noDuplicates,
-    formats: [BarcodeFormat.qrCode],
-  );
+  late MobileScannerController _controller;
   final _scanCooldown = QrScanCooldown();
+  int _scannerKey = 0;
   bool _cameraEnabled = false;
+  bool _restarting = false;
+  bool _autoRetriedLock = false;
   bool _busy = false;
   bool _torch = false;
   String? _error;
 
+  MobileScannerController _createController() => MobileScannerController(
+    detectionSpeed: DetectionSpeed.noDuplicates,
+    formats: const [BarcodeFormat.qrCode],
+  );
+
   @override
   void initState() {
     super.initState();
+    _controller = _createController();
     WidgetsBinding.instance.addObserver(this);
     final initialToken = widget.initialQrToken?.trim();
     if (initialToken != null && initialToken.isNotEmpty) {
@@ -114,9 +120,21 @@ class _ScanSpotPageState extends State<ScanSpotPage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (!_cameraEnabled) return;
-    if (state == AppLifecycleState.inactive) _controller.stop();
-    if (state == AppLifecycleState.resumed && !_busy) _controller.start();
+    if (!_cameraEnabled || _restarting) return;
+    if (state == AppLifecycleState.paused) {
+      if (_controller.value.isRunning && !_controller.value.isStarting) {
+        _controller.stop();
+      }
+      return;
+    }
+    if (state == AppLifecycleState.resumed && !_busy) {
+      if (_controller.value.isStarting) return;
+      if (_controller.value.error != null) {
+        _retryCamera();
+      } else if (_controller.value.isInitialized && !_controller.value.isRunning) {
+        _controller.start();
+      }
+    }
   }
 
   @override
@@ -148,8 +166,18 @@ class _ScanSpotPageState extends State<ScanSpotPage>
         catId: widget.initialCatId,
       );
       _scanCooldown.reset();
-      if (_cameraEnabled) await _controller.stop();
-      if (mounted) context.pushReplacement('/feeding/record');
+      if (_cameraEnabled && _controller.value.isRunning) {
+        await _controller.stop();
+      }
+      if (!mounted) return;
+      setState(() => _busy = false);
+      await context.push('/feeding/record');
+      if (mounted &&
+          _cameraEnabled &&
+          !_controller.value.isRunning &&
+          !_controller.value.isStarting) {
+        _controller.start();
+      }
     } catch (e) {
       if (fromCamera) {
         _scanCooldown.recordFailure(trimmed);
@@ -189,14 +217,45 @@ class _ScanSpotPageState extends State<ScanSpotPage>
   }
 
   Future<void> _retryCamera() async {
+    if (_restarting) return;
+    _restarting = true;
     _scanCooldown.reset();
+    final oldController = _controller;
+    if (mounted) {
+      setState(() {
+        _error = null;
+        _torch = false;
+        _cameraEnabled = false;
+      });
+    }
+    // mobile_scanner 5.x tidak mereset error permissionDenied pada controller yang sama;
+    // dispose lalu buat controller baru agar kamera langsung terbuka setelah izin diberikan.
+    try {
+      await oldController.dispose();
+    } catch (_) {}
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    if (!mounted) {
+      _restarting = false;
+      return;
+    }
+    _controller = _createController();
+    _scannerKey++;
+    _restarting = false;
+    setState(() => _cameraEnabled = true);
+  }
+
+  Future<void> _activateCamera() async {
+    if (_busy || _restarting) return;
+    if (_controller.value.error != null) {
+      await _retryCamera();
+      return;
+    }
+    _scanCooldown.reset();
+    _autoRetriedLock = false;
     setState(() {
       _error = null;
       _cameraEnabled = true;
     });
-    try {
-      await _controller.start();
-    } catch (_) {}
   }
 
   Future<void> _manualInput() async {
@@ -233,6 +292,7 @@ class _ScanSpotPageState extends State<ScanSpotPage>
                   Positioned.fill(
                     child: _cameraEnabled
                         ? MobileScanner(
+                            key: ValueKey(_scannerKey),
                             controller: _controller,
                             onDetect: (capture) {
                               if (capture.barcodes.isNotEmpty) {
@@ -242,7 +302,32 @@ class _ScanSpotPageState extends State<ScanSpotPage>
                                 }
                               }
                             },
-                            errorBuilder: (context, error, child) {
+                            errorBuilder: (context, error) {
+                              if ((error.errorCode ==
+                                          MobileScannerErrorCode
+                                              .controllerAlreadyInitialized ||
+                                      error.errorCode ==
+                                          MobileScannerErrorCode
+                                              .controllerInitializing) &&
+                                  !_autoRetriedLock) {
+                                _autoRetriedLock = true;
+                                WidgetsBinding.instance.addPostFrameCallback((_) {
+                                  if (mounted) _retryCamera();
+                                });
+                                return const ColoredBox(
+                                  color: Color(0xFF231914),
+                                  child: Center(
+                                    child: LoadingIndicator(
+                                      message: 'Menyiapkan kamera',
+                                      onDark: true,
+                                      compact: true,
+                                    ),
+                                  ),
+                                );
+                              }
+                              final denied =
+                                  error.errorCode ==
+                                  MobileScannerErrorCode.permissionDenied;
                               final info = describeCameraScannerError(
                                 error.errorCode,
                               );
@@ -284,6 +369,24 @@ class _ScanSpotPageState extends State<ScanSpotPage>
                                       runSpacing: 8,
                                       alignment: WrapAlignment.center,
                                       children: [
+                                        FilledButton.icon(
+                                          style: FilledButton.styleFrom(
+                                            backgroundColor: MeowStyle.orange,
+                                            foregroundColor: Colors.white,
+                                          ),
+                                          onPressed: _busy
+                                              ? null
+                                              : _retryCamera,
+                                          icon: const Icon(
+                                            Icons.refresh_rounded,
+                                            size: 17,
+                                          ),
+                                          label: Text(
+                                            denied
+                                                ? 'Izinkan Kamera'
+                                                : 'Coba Lagi',
+                                          ),
+                                        ),
                                         if (info.showOpenSettings)
                                           OutlinedButton.icon(
                                             style: OutlinedButton.styleFrom(
@@ -301,19 +404,6 @@ class _ScanSpotPageState extends State<ScanSpotPage>
                                               'Buka Pengaturan',
                                             ),
                                           ),
-                                        TextButton.icon(
-                                          style: TextButton.styleFrom(
-                                            foregroundColor: MeowStyle.peach,
-                                          ),
-                                          onPressed: _busy
-                                              ? null
-                                              : _retryCamera,
-                                          icon: const Icon(
-                                            Icons.refresh_rounded,
-                                            size: 17,
-                                          ),
-                                          label: const Text('Coba Lagi'),
-                                        ),
                                       ],
                                     ),
                                   ],
@@ -324,9 +414,7 @@ class _ScanSpotPageState extends State<ScanSpotPage>
                         : Material(
                             color: const Color(0xFF231914),
                             child: InkWell(
-                              onTap: _busy
-                                  ? null
-                                  : () => setState(() => _cameraEnabled = true),
+                              onTap: _busy ? null : _activateCamera,
                               child: Center(
                                 child: Column(
                                   mainAxisSize: MainAxisSize.min,
@@ -474,9 +562,7 @@ class _ScanSpotPageState extends State<ScanSpotPage>
                 minimumSize: const Size(double.infinity, 48),
                 shape: const StadiumBorder(),
               ),
-              onPressed: _busy
-                  ? null
-                  : () => setState(() => _cameraEnabled = true),
+              onPressed: _busy ? null : _activateCamera,
               icon: const Icon(Icons.camera_alt_outlined, size: 19),
               label: const Text('Aktifkan Kamera'),
             ),

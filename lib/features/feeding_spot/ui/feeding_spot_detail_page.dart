@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
@@ -12,6 +11,7 @@ import '../../cat/ui/cat_detail_page.dart';
 import '../data/feeding_spot_model.dart';
 import '../logic/feeding_spot_provider.dart';
 import 'feeding_widgets.dart';
+import 'share_spot_sheet.dart';
 
 class FeedingSpotDetailPage extends StatefulWidget {
   const FeedingSpotDetailPage({super.key, required this.spotId});
@@ -146,22 +146,14 @@ class _FeedingSpotDetailPageState extends State<FeedingSpotDetailPage> {
           const SizedBox(width: 8),
           Center(
             child: MeowCircleButton(
-              tooltip: 'Salin lokasi spot',
+              tooltip: 'Bagikan spot',
               icon: Icons.ios_share_rounded,
               iconSize: 18,
-              onTap: () async {
-                await Clipboard.setData(
-                  ClipboardData(
-                    text:
-                        '${spot.name}\n${spot.locationName}\nhttps://maps.google.com/?q=${spot.latitude},${spot.longitude}',
-                  ),
-                );
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Lokasi spot disalin.')),
-                  );
-                }
-              },
+              onTap: () => showShareSpotSheet(
+                context,
+                spot: spot,
+                isDemo: provider.isDemo,
+              ),
             ),
           ),
           const SizedBox(width: 20),

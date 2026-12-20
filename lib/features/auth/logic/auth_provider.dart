@@ -7,23 +7,35 @@ import '../data/auth_service.dart';
 import '../data/user_model.dart';
 
 class AuthProvider extends ChangeNotifier {
-  AuthProvider({AuthService? authService, UserModel? initialUser})
-    : _authService = authService ?? AuthService(),
-      _user = initialUser;
+  AuthProvider({
+    AuthService? authService,
+    UserModel? initialUser,
+    TokenStorage? tokenStorage,
+  }) : _authService = authService ?? AuthService(),
+       _tokenStorage = tokenStorage ?? TokenStorage(),
+       _user = initialUser;
 
   final AuthService _authService;
-  final TokenStorage _tokenStorage = TokenStorage();
+  final TokenStorage _tokenStorage;
 
   UserModel? _user;
   bool _isLoading = false;
   String? _errorMessage;
+  Future<bool>? _authCheckFuture;
 
   UserModel? get user => _user;
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
   bool get isAuthenticated => _user != null;
 
-  Future<bool> checkAuthStatus() async {
+  Future<bool> checkAuthStatus() {
+    if (_user != null) return Future<bool>.value(true);
+    return _authCheckFuture ??= _runCheckAuthStatus().whenComplete(() {
+      _authCheckFuture = null;
+    });
+  }
+
+  Future<bool> _runCheckAuthStatus() async {
     final hasToken = await _tokenStorage.hasToken();
     if (!hasToken) return false;
 
@@ -32,11 +44,23 @@ class AuthProvider extends ChangeNotifier {
       notifyListeners();
       return true;
     } catch (e) {
-      await _tokenStorage.deleteToken();
-      _user = null;
-      notifyListeners();
+      if (_isUnauthorized(e)) {
+        await _tokenStorage.deleteToken();
+        _user = null;
+        notifyListeners();
+      }
       return false;
     }
+  }
+
+  bool _isUnauthorized(Object error) {
+    if (error is ApiException) return error.statusCode == 401;
+    if (error is DioException) {
+      if (error.response?.statusCode == 401) return true;
+      final inner = error.error;
+      if (inner is ApiException && inner.statusCode == 401) return true;
+    }
+    return false;
   }
 
   Future<bool> login(String email, String password) async {

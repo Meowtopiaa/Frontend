@@ -101,8 +101,17 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final hunter = context.read<CatHunterProvider>();
     final social = context.read<CatSocialProvider>();
 
+    if (!auth.isAuthenticated) {
+      await auth.checkAuthStatus();
+      if (!mounted) return;
+    }
+
     await Future.wait([
       feeding.fetchSpots(refresh: refresh),
+      if (auth.isAuthenticated && !feeding.isDemo) ...[
+        feeding.fetchMyActivities(silentAuthError: true),
+        feeding.fetchFavorites(),
+      ],
       if (cats.cats.isEmpty || refresh) cats.fetchCats().catchError((_) {}),
       hunter.loadAll(force: refresh).catchError((_) {}),
       if ((auth.isAuthenticated || social.isDemo) &&
@@ -362,7 +371,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   child: ListView.separated(
                     scrollDirection: Axis.horizontal,
                     clipBehavior: Clip.none,
-                    itemCount: catItems.length > 8 ? 8 : catItems.length,
+                    itemCount: catItems.length > 10 ? 10 : catItems.length,
                     separatorBuilder: (_, __) => const SizedBox(width: 14),
                     itemBuilder: (context, index) => _HomeCatGlassCard(
                       cat: catItems[index],

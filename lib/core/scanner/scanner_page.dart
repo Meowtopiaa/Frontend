@@ -173,7 +173,7 @@ class _ScannerPageState extends State<ScannerPage> {
                 }
               }
             },
-            errorBuilder: (context, error, child) {
+            errorBuilder: (context, error) {
               final info = describeCameraScannerError(error.errorCode);
               return Container(
                 color: const Color(0xFF1F2937),

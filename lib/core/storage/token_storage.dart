@@ -10,15 +10,23 @@ class TokenStorage {
   final FlutterSecureStorage _storage = const FlutterSecureStorage();
 
   Future<void> saveToken(String token) async {
-    await _storage.write(key: AppConstants.keyAuthToken, value: token);
+    try {
+      await _storage.write(key: AppConstants.keyAuthToken, value: token);
+    } catch (_) {}
   }
 
   Future<String?> getToken() async {
-    return await _storage.read(key: AppConstants.keyAuthToken);
+    try {
+      return await _storage.read(key: AppConstants.keyAuthToken);
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<void> deleteToken() async {
-    await _storage.delete(key: AppConstants.keyAuthToken);
+    try {
+      await _storage.delete(key: AppConstants.keyAuthToken);
+    } catch (_) {}
   }
 
   Future<bool> hasToken() async {

@@ -1,14 +1,18 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
+import 'package:meowtopia/core/network/api_exception.dart';
 import 'package:meowtopia/core/router/app_router.dart';
+import 'package:meowtopia/core/storage/token_storage.dart';
 import 'package:meowtopia/core/widgets/feature_shortcuts.dart';
 import 'package:meowtopia/core/widgets/location_guard_sheet.dart';
 import 'package:meowtopia/features/activity/ui/activity_page.dart';
 import 'package:meowtopia/features/auth/data/auth_service.dart';
 import 'package:meowtopia/features/auth/data/user_model.dart';
 import 'package:meowtopia/features/auth/logic/auth_provider.dart';
+import 'package:meowtopia/features/cat/data/cat_model.dart';
 import 'package:meowtopia/features/cat/logic/cat_provider.dart';
 import 'package:meowtopia/features/cat_adoption/logic/adoption_provider.dart';
 import 'package:meowtopia/features/cat_hunter/logic/cat_hunter_provider.dart';
@@ -141,10 +145,13 @@ void main() {
           expect(find.text('Koleksi & Status Saya'), findsOneWidget);
           expect(tester.takeException(), isNull);
 
-          // 4. Scan QR bersih tanpa pill "PINDAI KUCING"
+          // 4. Scan QR bersih tanpa pill "PINDAI KUCING" dan tanpa opsi identifikasi non-aktif
           await tester.pumpWidget(_wrapWithProviders(const ScanQrPage()));
           await tester.pump(const Duration(milliseconds: 400));
           expect(find.text('PINDAI KUCING'), findsNothing);
+          expect(find.text('Kucing tidak pakai kalung?'), findsNothing);
+          expect(find.text('Lewat Foto'), findsNothing);
+          expect(find.text('Ciri Fisik'), findsNothing);
           expect(find.text('Ketuk untuk membuka kamera'), findsOneWidget);
           expect(tester.takeException(), isNull);
 
@@ -293,12 +300,200 @@ void main() {
         );
       },
     );
+
+    testWidgets(
+      'ProfilePage menampilkan dialog konfirmasi sebelum logout',
+      (tester) async {
+        tester.view.physicalSize = const Size(412, 915);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final initialUser = UserModel(
+          id: '01USER00000000000000000002',
+          name: 'Farid Uji',
+          email: 'farid.uji@student.telkomuniversity.ac.id',
+          role: 'MAHASISWA',
+        );
+        final storage = _MemoryTokenStorage('saved-token');
+        final fakeAuth = _FakeAuthService(initialUser);
+        final authProvider = AuthProvider(
+          authService: fakeAuth,
+          initialUser: initialUser,
+          tokenStorage: storage,
+        );
+
+        await tester.pumpWidget(
+          MultiProvider(
+            providers: [
+              ChangeNotifierProvider<AuthProvider>.value(value: authProvider),
+              ChangeNotifierProvider(create: (_) => CatProvider()),
+              ChangeNotifierProvider(
+                create: (_) => FeedingSpotProvider(isDemo: true),
+              ),
+              ChangeNotifierProvider(
+                create: (_) => CatHunterProvider(isDemo: true),
+              ),
+              ChangeNotifierProvider(create: (_) => AdoptionProvider()),
+              ChangeNotifierProvider(create: (_) => IncidentProvider()),
+              ChangeNotifierProvider(create: (_) => IdentificationProvider()),
+              ChangeNotifierProvider(
+                create: (_) => CatSocialProvider(isDemo: true),
+              ),
+            ],
+            child: const MaterialApp(home: ProfilePage()),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 300));
+
+        await tester.scrollUntilVisible(find.text('Keluar dari akun'), 250);
+        await tester.tap(find.text('Keluar dari akun'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+
+        expect(find.text('Keluar dari akun?'), findsOneWidget);
+        expect(find.text('Batal'), findsOneWidget);
+        expect(find.text('Keluar'), findsOneWidget);
+
+        // Tekan Batal -> tetap login
+        await tester.tap(find.text('Batal'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+        expect(find.text('Keluar dari akun?'), findsNothing);
+        expect(authProvider.isAuthenticated, isTrue);
+        expect(storage.token, 'saved-token');
+      },
+    );
+
+    test(
+      'AuthProvider.checkAuthStatus memulihkan sesi tersimpan, menahan token saat error jaringan, dan menghapus saat 401',
+      () async {
+        final user = UserModel(
+          id: '01USER00000000000000000003',
+          name: 'Sesi Tersimpan',
+          email: 'sesi@student.telkomuniversity.ac.id',
+          role: 'MAHASISWA',
+        );
+
+        // 1. Token valid -> pulihkan profil
+        final storageOk = _MemoryTokenStorage('valid-token');
+        final authOk = AuthProvider(
+          authService: _FakeAuthService(user),
+          tokenStorage: storageOk,
+        );
+        expect(await authOk.checkAuthStatus(), isTrue);
+        expect(authOk.isAuthenticated, isTrue);
+        expect(authOk.user?.name, 'Sesi Tersimpan');
+
+        // 2. Error jaringan sementara -> token tetap disimpan
+        final storageNet = _MemoryTokenStorage('valid-token');
+        final fakeNet = _FakeAuthService(user)
+          ..profileError = DioException(
+            requestOptions: RequestOptions(path: '/me'),
+            type: DioExceptionType.connectionTimeout,
+          );
+        final authNet = AuthProvider(
+          authService: fakeNet,
+          tokenStorage: storageNet,
+        );
+        expect(await authNet.checkAuthStatus(), isFalse);
+        expect(storageNet.token, 'valid-token');
+
+        // 3. Error 401 -> token dihapus
+        final storage401 = _MemoryTokenStorage('expired-token');
+        final fake401 = _FakeAuthService(user)
+          ..profileError = DioException(
+            requestOptions: RequestOptions(path: '/me'),
+            error: ApiException(message: 'Unauthenticated', statusCode: 401),
+            response: Response(
+              requestOptions: RequestOptions(path: '/me'),
+              statusCode: 401,
+            ),
+          );
+        final auth401 = AuthProvider(
+          authService: fake401,
+          tokenStorage: storage401,
+        );
+        expect(await auth401.checkAuthStatus(), isFalse);
+        expect(storage401.token, isNull);
+      },
+    );
+
+    testWidgets(
+      'HomePage membatasi daftar Kucing kampus maksimal 10 kartu',
+      (tester) async {
+        tester.view.physicalSize = const Size(412, 1600);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final manyCats = List.generate(
+          14,
+          (i) => CatModel(
+            id: '01CAT0000000000000000000${i.toString().padLeft(2, '0')}',
+            name: 'Kucing ${i + 1}',
+            uniqueCode: 'CAT${(i + 1).toString().padLeft(3, '0')}',
+            gender: i.isEven ? 'MALE' : 'FEMALE',
+            breed: 'Domestik',
+            ageGroup: 'ADULT',
+            healthStatus: 'HEALTHY',
+            adoptionStatus: 'UNREVIEWED',
+            lastSeenLocationName: 'TULT',
+          ),
+        );
+
+        await tester.pumpWidget(
+          MultiProvider(
+            providers: [
+              ChangeNotifierProvider(create: (_) => AuthProvider()),
+              ChangeNotifierProvider<CatProvider>(
+                create: (_) => _SeededCatProvider(manyCats),
+              ),
+              ChangeNotifierProvider(
+                create: (_) => FeedingSpotProvider(isDemo: true),
+              ),
+              ChangeNotifierProvider(
+                create: (_) => CatHunterProvider(isDemo: true),
+              ),
+              ChangeNotifierProvider(create: (_) => AdoptionProvider()),
+              ChangeNotifierProvider(create: (_) => IncidentProvider()),
+              ChangeNotifierProvider(create: (_) => IdentificationProvider()),
+              ChangeNotifierProvider(
+                create: (_) => CatSocialProvider(isDemo: true),
+              ),
+            ],
+            child: const MaterialApp(home: HomePage()),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 350));
+
+        final horizontalList = tester.widget<ListView>(
+          find.byWidgetPredicate(
+            (w) => w is ListView && w.scrollDirection == Axis.horizontal,
+          ),
+        );
+        final delegate =
+            horizontalList.childrenDelegate as SliverChildBuilderDelegate;
+        // ListView.separated menggunakan childCount = itemCount * 2 - 1
+        expect(delegate.estimatedChildCount, 10 * 2 - 1);
+      },
+    );
   });
 }
 
 class _FakeAuthService extends AuthService {
   _FakeAuthService(this._user);
   UserModel _user;
+  Object? profileError;
+
+  @override
+  Future<UserModel> getProfile() async {
+    if (profileError != null) throw profileError!;
+    return _user;
+  }
+
+  @override
+  Future<void> logout() async {}
 
   @override
   Future<UserModel> updateProfile({required String name, String? phone}) async {
@@ -314,4 +509,32 @@ class _FakeAuthService extends AuthService {
     );
     return _user;
   }
+}
+
+class _MemoryTokenStorage implements TokenStorage {
+  _MemoryTokenStorage(this.token);
+  String? token;
+
+  @override
+  Future<void> saveToken(String value) async => token = value;
+
+  @override
+  Future<String?> getToken() async => token;
+
+  @override
+  Future<void> deleteToken() async => token = null;
+
+  @override
+  Future<bool> hasToken() async => token != null && token!.isNotEmpty;
+}
+
+class _SeededCatProvider extends CatProvider {
+  _SeededCatProvider(this._seeded);
+  final List<CatModel> _seeded;
+
+  @override
+  List<CatModel> get cats => _seeded;
+
+  @override
+  Future<void> fetchCats() async {}
 }

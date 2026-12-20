@@ -19,22 +19,35 @@ import UIKit
         binaryMessenger: registrar.messenger()
       )
       channel.setMethodCallHandler { call, result in
-        guard call.method == "shareImage",
-              let args = call.arguments as? [String: Any],
-              let filePath = args["filePath"] as? String else {
-          result(FlutterMethodNotImplemented)
+        guard let args = call.arguments as? [String: Any] else {
+          result(false)
           return
         }
 
-        let text = args["text"] as? String ?? ""
         var items: [Any] = []
-        if let image = UIImage(contentsOfFile: filePath) {
-          items.append(image)
-        } else {
-          items.append(URL(fileURLWithPath: filePath))
-        }
-        if !text.isEmpty {
+        if call.method == "shareImage" {
+          guard let filePath = args["filePath"] as? String else {
+            result(false)
+            return
+          }
+          let text = args["text"] as? String ?? ""
+          if let image = UIImage(contentsOfFile: filePath) {
+            items.append(image)
+          } else {
+            items.append(URL(fileURLWithPath: filePath))
+          }
+          if !text.isEmpty {
+            items.append(text)
+          }
+        } else if call.method == "shareText" {
+          guard let text = args["text"] as? String, !text.isEmpty else {
+            result(false)
+            return
+          }
           items.append(text)
+        } else {
+          result(FlutterMethodNotImplemented)
+          return
         }
 
         DispatchQueue.main.async {

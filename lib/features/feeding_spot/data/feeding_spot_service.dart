@@ -171,13 +171,19 @@ class FeedingSpotService {
     final response = await _client.get('/feeding/activities/mine');
     final body = response.data;
     final list = body is Map ? _extractList(body['data']) : _extractList(body);
-    return list.whereType<Map>().map((rawItem) {
-      final json = Map<String, dynamic>.from(rawItem);
-      final spotJson = json['spot'] is Map
-          ? Map<String, dynamic>.from(json['spot'] as Map)
-          : null;
-      final spotId =
-          json['spot_id']?.toString() ?? spotJson?['id']?.toString() ?? '';
+    return list
+        .whereType<Map>()
+        .map((rawItem) => Map<String, dynamic>.from(rawItem))
+        .where((json) {
+          final status = (json['status'] ?? '').toString().toUpperCase();
+          return status != 'DRAFT' && status != 'EXPIRED';
+        })
+        .map((json) {
+          final spotJson = json['spot'] is Map
+              ? Map<String, dynamic>.from(json['spot'] as Map)
+              : null;
+          final spotId =
+              json['spot_id']?.toString() ?? spotJson?['id']?.toString() ?? '';
       final fallbackSpot =
           spotsById[spotId] ??
           (spotJson != null

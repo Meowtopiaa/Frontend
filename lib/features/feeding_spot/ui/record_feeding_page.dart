@@ -31,6 +31,7 @@ class _RecordFeedingPageState extends State<RecordFeedingPage> {
   ];
 
   bool _busy = false;
+  bool _submitted = false;
   String? _error;
   bool _notesOpen = false;
   late final TextEditingController _notes;
@@ -113,6 +114,7 @@ class _RecordFeedingPageState extends State<RecordFeedingPage> {
       final provider = context.read<FeedingSpotProvider>();
       provider.session?.notes = _notes.text;
       final result = await provider.submitSession();
+      _submitted = true;
       if (mounted) context.pushReplacement('/feeding/submission/${result.id}');
     } catch (e) {
       if (mounted) {
@@ -146,7 +148,13 @@ class _RecordFeedingPageState extends State<RecordFeedingPage> {
     final isWater = session.foodType == 'water';
     final quantities = isWater ? _waterQuantities : _foodQuantities;
 
-    return MeowPage(
+    return PopScope(
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop && !_submitted) {
+          context.read<FeedingSpotProvider>().clearSession();
+        }
+      },
+      child: MeowPage(
       title: 'Catat Pemberian Makan',
       bottom: MeowButton(
         label: session.isExpired
@@ -693,6 +701,7 @@ class _RecordFeedingPageState extends State<RecordFeedingPage> {
             ),
         ],
       ),
+    ),
     );
   }
 }

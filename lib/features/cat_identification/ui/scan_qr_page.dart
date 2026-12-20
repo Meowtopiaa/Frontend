@@ -1,14 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/scanner/qr_parser.dart';
 import '../../../core/theme/meow_style.dart';
-import '../../../core/widgets/cat_companion_widget.dart';
 import '../../../core/widgets/loading_indicator.dart';
 import '../../../core/widgets/meow_widgets.dart';
 import '../../cat/logic/cat_provider.dart';
+import '../../feeding_spot/logic/feeding_spot_provider.dart';
 import '../logic/identification_provider.dart';
 
 class ScanQrPage extends StatefulWidget {
@@ -19,11 +20,11 @@ class ScanQrPage extends StatefulWidget {
 }
 
 class _ScanQrPageState extends State<ScanQrPage> with WidgetsBindingObserver {
-  final _controller = MobileScannerController(
-    formats: [BarcodeFormat.qrCode],
-    detectionSpeed: DetectionSpeed.noDuplicates,
-  );
+  late MobileScannerController _controller;
+  int _scannerKey = 0;
   bool _cameraEnabled = false;
+  bool _restarting = false;
+  bool _autoRetriedLock = false;
   bool _processing = false;
   bool _active = true;
   bool _torch = false;
@@ -31,9 +32,15 @@ class _ScanQrPageState extends State<ScanQrPage> with WidgetsBindingObserver {
   String? _lastFailedToken;
   DateTime? _lastFailedAt;
 
+  MobileScannerController _createController() => MobileScannerController(
+    formats: const [BarcodeFormat.qrCode],
+    detectionSpeed: DetectionSpeed.noDuplicates,
+  );
+
   @override
   void initState() {
     super.initState();
+    _controller = _createController();
     WidgetsBinding.instance.addObserver(this);
   }
 
@@ -41,10 +48,18 @@ class _ScanQrPageState extends State<ScanQrPage> with WidgetsBindingObserver {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final active = TickerMode.valuesOf(context).enabled;
-    if (_active != active && _cameraEnabled) {
+    if (_active != active && _cameraEnabled && !_restarting) {
       if (active && !_processing) {
-        _controller.start();
-      } else {
+        if (_controller.value.error != null) {
+          _restartCamera();
+        } else if (_controller.value.isInitialized &&
+            !_controller.value.isRunning &&
+            !_controller.value.isStarting) {
+          _controller.start();
+        }
+      } else if (!active &&
+          _controller.value.isRunning &&
+          !_controller.value.isStarting) {
         _controller.stop();
       }
     }
@@ -53,10 +68,20 @@ class _ScanQrPageState extends State<ScanQrPage> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (!_cameraEnabled) return;
-    if (state == AppLifecycleState.inactive) _controller.stop();
+    if (!_cameraEnabled || _restarting) return;
+    if (state == AppLifecycleState.paused) {
+      if (_controller.value.isRunning && !_controller.value.isStarting) {
+        _controller.stop();
+      }
+      return;
+    }
     if (state == AppLifecycleState.resumed && _active && !_processing) {
-      _controller.start();
+      if (_controller.value.isStarting) return;
+      if (_controller.value.error != null) {
+        _restartCamera();
+      } else if (_controller.value.isInitialized && !_controller.value.isRunning) {
+        _controller.start();
+      }
     }
   }
 
@@ -73,14 +98,61 @@ class _ScanQrPageState extends State<ScanQrPage> with WidgetsBindingObserver {
         const Duration(milliseconds: 2500);
   }
 
-  void _activateCamera() {
+  Future<void> _restartCamera() async {
+    if (_restarting) return;
+    _restarting = true;
     _lastFailedToken = null;
     _lastFailedAt = null;
-    if (_cameraEnabled) _controller.start();
+    final oldController = _controller;
+    if (mounted) {
+      setState(() {
+        _cameraEnabled = false;
+        _torch = false;
+        _error = null;
+      });
+    }
+    try {
+      await oldController.dispose();
+    } catch (_) {}
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    if (!mounted) {
+      _restarting = false;
+      return;
+    }
+    _controller = _createController();
+    _scannerKey++;
+    _restarting = false;
+    setState(() => _cameraEnabled = true);
+  }
+
+  Future<void> _activateCamera() async {
+    if (_processing || _restarting) return;
+    _lastFailedToken = null;
+    _lastFailedAt = null;
+    _autoRetriedLock = false;
+    if (_cameraEnabled || _controller.value.error != null) {
+      await _restartCamera();
+      return;
+    }
     setState(() {
       _cameraEnabled = true;
       _error = null;
     });
+  }
+
+  Future<void> _openAppSettings() async {
+    try {
+      final opened = await Geolocator.openAppSettings();
+      if (!opened && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Buka Pengaturan perangkat lalu izinkan akses Kamera untuk Meowtopia.',
+            ),
+          ),
+        );
+      }
+    } catch (_) {}
   }
 
   bool _isLikelySpotCode(String token, QrPayload parsed) {
@@ -98,16 +170,39 @@ class _ScanQrPageState extends State<ScanQrPage> with WidgetsBindingObserver {
       _processing = true;
       _error = null;
     });
-    if (stopCamera && _cameraEnabled) await _controller.stop();
+    if (stopCamera && _cameraEnabled && _controller.value.isRunning) {
+      await _controller.stop();
+    }
     if (!mounted) return;
     try {
-      await context.push(
-        '/feeding/scan?qr_token=${Uri.encodeQueryComponent(token)}',
-      );
+      final parsed = parseQr(token);
+      final normalizedToken = switch (parsed.kind) {
+        QrKind.spot => 'MTP1.S.${parsed.value}',
+        QrKind.cat => 'MTP1.C.${parsed.value}',
+        QrKind.unknown => token.trim(),
+      };
+      await context.read<FeedingSpotProvider>().openSession(normalizedToken);
+      if (!mounted) return;
+      setState(() => _processing = false);
+      await context.push('/feeding/record');
+    } catch (e) {
+      _lastFailedToken = token;
+      _lastFailedAt = DateTime.now();
+      if (mounted) {
+        setState(() {
+          _error = e.toString().replaceFirst('Bad state: ', '');
+          _processing = false;
+        });
+      }
     } finally {
       if (mounted) {
-        setState(() => _processing = false);
-        if (_cameraEnabled && _active) {
+        if (_processing) {
+          setState(() => _processing = false);
+        }
+        if (_cameraEnabled &&
+            _active &&
+            !_controller.value.isRunning &&
+            !_controller.value.isStarting) {
           _controller.start();
         }
       }
@@ -252,6 +347,7 @@ class _ScanQrPageState extends State<ScanQrPage> with WidgetsBindingObserver {
                   Positioned.fill(
                     child: _cameraEnabled
                         ? MobileScanner(
+                            key: ValueKey(_scannerKey),
                             controller: _controller,
                             onDetect: (capture) {
                               if (capture.barcodes.isNotEmpty) {
@@ -261,20 +357,112 @@ class _ScanQrPageState extends State<ScanQrPage> with WidgetsBindingObserver {
                                 }
                               }
                             },
-                            errorBuilder: (context, error, child) => const Center(
-                              child: Padding(
-                                padding: EdgeInsets.all(24),
-                                child: Text(
-                                  'Kamera belum dapat dibuka. Izinkan akses kamera atau masukkan kode manual.',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 13,
-                                    height: 1.5,
+                            errorBuilder: (context, error) {
+                              if ((error.errorCode ==
+                                          MobileScannerErrorCode
+                                              .controllerAlreadyInitialized ||
+                                      error.errorCode ==
+                                          MobileScannerErrorCode
+                                              .controllerInitializing) &&
+                                  !_autoRetriedLock) {
+                                _autoRetriedLock = true;
+                                WidgetsBinding.instance.addPostFrameCallback((_) {
+                                  if (mounted) _restartCamera();
+                                });
+                                return const ColoredBox(
+                                  color: Color(0xFF1F2430),
+                                  child: Center(
+                                    child: LoadingIndicator(
+                                      message: 'Menyiapkan kamera',
+                                      onDark: true,
+                                      compact: true,
+                                    ),
                                   ),
+                                );
+                              }
+                              final denied =
+                                  error.errorCode ==
+                                  MobileScannerErrorCode.permissionDenied;
+                              return Container(
+                                color: const Color(0xFF1F2430),
+                                alignment: Alignment.center,
+                                padding: const EdgeInsets.all(22),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(
+                                      Icons.no_photography_outlined,
+                                      color: MeowStyle.peach,
+                                      size: 36,
+                                    ),
+                                    const SizedBox(height: 10),
+                                    Text(
+                                      denied
+                                          ? 'Izin Kamera Belum Aktif'
+                                          : 'Kamera Belum Dapat Dibuka',
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 15,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      denied
+                                          ? 'Izinkan akses kamera saat diminta atau aktifkan di Pengaturan perangkat.'
+                                          : 'Coba muat ulang kamera atau gunakan input kode manual di bawah.',
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(
+                                        color: Color(0xFFE8DED4),
+                                        fontSize: 12.5,
+                                        height: 1.45,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 12),
+                                    Wrap(
+                                      spacing: 8,
+                                      runSpacing: 8,
+                                      alignment: WrapAlignment.center,
+                                      children: [
+                                        FilledButton.icon(
+                                          style: FilledButton.styleFrom(
+                                            backgroundColor: MeowStyle.orange,
+                                            foregroundColor: Colors.white,
+                                          ),
+                                          onPressed: _processing
+                                              ? null
+                                              : _restartCamera,
+                                          icon: const Icon(
+                                            Icons.refresh_rounded,
+                                            size: 17,
+                                          ),
+                                          label: Text(
+                                            denied
+                                                ? 'Izinkan Kamera'
+                                                : 'Coba Lagi',
+                                          ),
+                                        ),
+                                        OutlinedButton.icon(
+                                          style: OutlinedButton.styleFrom(
+                                            foregroundColor: Colors.white,
+                                            side: const BorderSide(
+                                              color: MeowStyle.peach,
+                                            ),
+                                          ),
+                                          onPressed: _openAppSettings,
+                                          icon: const Icon(
+                                            Icons.settings_outlined,
+                                            size: 17,
+                                          ),
+                                          label: const Text('Buka Pengaturan'),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
                                 ),
-                              ),
-                            ),
+                              );
+                            },
                           )
                         : Material(
                             color: const Color(0xFF1F2430),
@@ -464,83 +652,6 @@ class _ScanQrPageState extends State<ScanQrPage> with WidgetsBindingObserver {
               ),
             ),
           ],
-          const SizedBox(height: 18),
-          CatSurfaceCard(
-            radius: 18,
-            padding: const EdgeInsets.all(15),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Kucing tidak pakai kalung?',
-                  style: TextStyle(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w700,
-                    color: MeowStyle.ink,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final narrow = constraints.maxWidth < 260;
-                    final photoBtn = OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: MeowStyle.ink,
-                        side: const BorderSide(color: Color(0xFFEEDFD3)),
-                        minimumSize: const Size(0, 44),
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                      onPressed: () => context.push('/identify/photo'),
-                      icon: const Icon(Icons.photo_camera_outlined, size: 18),
-                      label: const Text(
-                        'Lewat Foto',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    );
-                    final traitBtn = OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: MeowStyle.ink,
-                        side: const BorderSide(color: Color(0xFFEEDFD3)),
-                        minimumSize: const Size(0, 44),
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                      onPressed: () => context.push('/identify/question'),
-                      icon: const Icon(Icons.checklist_rounded, size: 18),
-                      label: const Text(
-                        'Ciri Fisik',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    );
-                    if (narrow) {
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          photoBtn,
-                          const SizedBox(height: 8),
-                          traitBtn,
-                        ],
-                      );
-                    }
-                    return Row(
-                      children: [
-                        Expanded(child: photoBtn),
-                        const SizedBox(width: 10),
-                        Expanded(child: traitBtn),
-                      ],
-                    );
-                  },
-                ),
-              ],
-            ),
-          ),
         ],
       ),
     );
