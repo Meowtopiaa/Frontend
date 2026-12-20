@@ -64,8 +64,8 @@ class _CatDexTabScreenState extends State<CatDexTabScreen> {
       appBar: AppHeaderBar(
         title: 'Kucing Kampus',
         subtitle: _selectedTab == 0
-            ? 'TelCat World • Kafe Kucing'
-            : 'TelCat World • Katalog Cat-Dex',
+            ? 'Meowtopia Game • Kafe Kucing'
+            : 'Meowtopia Game • Katalog Cat-Dex',
         statusText: provider.isOfflineFallback ? 'Mode Demo' : 'Koleksi',
       ),
       body: Column(

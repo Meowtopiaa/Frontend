@@ -81,7 +81,7 @@ class _ScannerPageState extends State<ScannerPage> {
         if (type != 'cat') {
           throw Exception('QR_WRONG_TYPE: Harap pindai QR kalung kucing Meowtopia.');
         }
-        context.push('/cat-hunter/encounter', extra: {'cat_id': id, 'cat_code': data['code']});
+        context.push('/hunter/encounter', extra: {'cat_id': id, 'cat_code': data['code']});
       } else {
         // Default: Open cat profile or spot detail
         if (type == 'cat') {

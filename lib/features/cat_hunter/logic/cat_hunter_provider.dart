@@ -180,7 +180,7 @@ class CatHunterProvider extends ChangeNotifier {
   String _extractErrorMessage(Object error) {
     if (error is ApiException) {
       if (error.statusCode == 401) {
-        return 'Silakan login terlebih dahulu untuk memainkan Cat Hunter.';
+        return 'Silakan login terlebih dahulu untuk memainkan Meowtopia Game.';
       }
       return error.message;
     }
@@ -189,7 +189,7 @@ class CatHunterProvider extends ChangeNotifier {
         return _extractErrorMessage(error.error as ApiException);
       }
       if (error.response?.statusCode == 401) {
-        return 'Silakan login terlebih dahulu untuk memainkan Cat Hunter.';
+        return 'Silakan login terlebih dahulu untuk memainkan Meowtopia Game.';
       }
       if (error.type == DioExceptionType.connectionError ||
           error.type == DioExceptionType.connectionTimeout) {
@@ -273,7 +273,7 @@ class CatHunterProvider extends ChangeNotifier {
           _hasInitialized = true;
         } else {
           _errorMessage =
-              'Silakan login terlebih dahulu untuk melihat data Cat Hunter.';
+              'Silakan login terlebih dahulu untuk melihat data Meowtopia Game.';
         }
         _isLoading = false;
         notifyListeners();
@@ -320,7 +320,7 @@ class CatHunterProvider extends ChangeNotifier {
           _activateFallback();
         } else {
           _errorMessage =
-              'Silakan login terlebih dahulu untuk memuat katalog Cat Hunter.';
+              'Silakan login terlebih dahulu untuk memuat katalog Meowtopia Game.';
         }
         notifyListeners();
         return;
@@ -349,7 +349,7 @@ class CatHunterProvider extends ChangeNotifier {
           _activateFallback();
         } else {
           _errorMessage =
-              'Silakan login terlebih dahulu untuk memuat zona Cat Hunter.';
+              'Silakan login terlebih dahulu untuk memuat zona Meowtopia Game.';
         }
         notifyListeners();
         return;
@@ -377,7 +377,7 @@ class CatHunterProvider extends ChangeNotifier {
           _activateFallback();
         } else {
           _errorMessage =
-              'Silakan login terlebih dahulu untuk memuat profil Cat Hunter.';
+              'Silakan login terlebih dahulu untuk memuat profil Meowtopia Game.';
         }
         notifyListeners();
         return;
