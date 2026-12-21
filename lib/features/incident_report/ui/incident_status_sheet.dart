@@ -20,6 +20,9 @@ Future<void> showIncidentStatusSheet(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
+    // Tampil di navigator utama agar tidak tertutup navigasi bawah melayang
+    // milik MainNavigationShell (StatefulShellRoute).
+    useRootNavigator: true,
     builder: (_) => ChangeNotifierProvider.value(
       value: context.read<IncidentProvider>(),
       child: _StatusSheet(incident: incident, options: options),
@@ -76,12 +79,16 @@ class _StatusSheetState extends State<_StatusSheet> {
     final busy = context.watch<IncidentProvider>().isTaskBusy(
           widget.incident.id,
         );
-    return Padding(
+    // Bisa di-scroll dan menghormati area aman/keyboard, supaya tombol Simpan
+    // tetap terjangkau di layar kecil.
+    return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(
         20,
         0,
         20,
-        20 + MediaQuery.viewInsetsOf(context).bottom,
+        20 +
+            MediaQuery.viewInsetsOf(context).bottom +
+            MediaQuery.paddingOf(context).bottom,
       ),
       child: Form(
         key: _formKey,
