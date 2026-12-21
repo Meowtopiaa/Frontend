@@ -115,7 +115,7 @@ enum IncidentStatus {
 /// Asal laporan (EIR-10).
 enum IncidentSource {
   direct('DIRECT', 'Langsung'),
-  game('GAME', 'Cat Hunter'),
+  game('GAME', 'Meowtopia Game'),
   profile('PROFILE', 'Profil Kucing'),
   adoption('ADOPTION', 'Adopsi');
 

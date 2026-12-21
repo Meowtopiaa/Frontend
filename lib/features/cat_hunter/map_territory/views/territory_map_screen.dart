@@ -2,11 +2,12 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 import '../../constants/app_assets.dart';
 import '../../constants/app_colors.dart';
 import '../../constants/app_dimensions.dart';
+import '../../logic/cat_hunter_provider.dart';
 import '../../widgets/app_header_bar.dart';
-import '../../cat_dex/data/repositories/mock_cat_repository.dart';
 import '../models/territory_model.dart';
 import 'territory_detail_screen.dart';
 
@@ -27,13 +28,13 @@ extension MapAtmosphereModeInfo on MapAtmosphereMode {
   String get buttonLabel {
     switch (this) {
       case MapAtmosphereMode.auto:
-        return 'Ã°Å¸â€¢â€™ Otomatis';
+        return '🕒 Otomatis';
       case MapAtmosphereMode.morning:
-        return 'Ã¢Ëœâ‚¬Ã¯Â¸Â Pagi';
+        return '☀️ Pagi';
       case MapAtmosphereMode.dusk:
-        return 'Ã°Å¸Å’â€¦ Senja';
+        return '🌅 Senja';
       case MapAtmosphereMode.night:
-        return 'Ã°Å¸Å’â„¢ Malam';
+        return '🌙 Malam';
     }
   }
 
@@ -195,8 +196,8 @@ class _TerritoryMapScreenState extends State<TerritoryMapScreen>
 
   static const List<String> _zoneChatterOptions = [
     'Meow!',
-    'Ã°Å¸ÂÅ¸',
-    'Ã°Å¸â€™Â¤',
+    '🐟',
+    '💤',
   ];
 
   final math.Random _random = math.Random();
@@ -334,31 +335,43 @@ class _TerritoryMapScreenState extends State<TerritoryMapScreen>
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: MockCatRepository(),
-      builder: (context, _) {
-        final repo = MockCatRepository();
-        final territories = repo.territories;
-        final resolvedTime = _resolveTimeOfDay();
+    final provider = context.watch<CatHunterProvider>();
+    final territories = provider.territories;
+    final resolvedTime = _resolveTimeOfDay();
 
-        return Scaffold(
-          backgroundColor: AppColors.scaffoldBg(context),
-          appBar: const AppHeaderBar(
-            title: 'Peta Teritorial Kucing',
-            subtitle: 'TelCat World Ã¢â‚¬Â¢ Kampus Tel-U',
-            statusText: '4 Zona',
-          ),
-          body: SafeArea(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(
-                AppDimensions.marginHorizontal,
-                AppDimensions.spaceMd,
-                AppDimensions.marginHorizontal,
-                84,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
+    return Scaffold(
+      backgroundColor: AppColors.scaffoldBg(context),
+      appBar: AppHeaderBar(
+        title: 'Peta Teritorial Kucing',
+        subtitle: 'Meowtopia Game • Kampus Tel-U',
+        statusText: '${territories.length} Zona',
+      ),
+      body: SafeArea(
+        child: RefreshIndicator(
+          onRefresh: () => provider.loadAll(force: true),
+          color: AppColors.primaryOf(context),
+          child: SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(
+              AppDimensions.marginHorizontal,
+              AppDimensions.spaceMd,
+              AppDimensions.marginHorizontal,
+              96,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (provider.isLoading)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: LinearProgressIndicator(
+                      minHeight: 2.5,
+                      backgroundColor: AppColors.subtleBg(context),
+                      valueColor: AlwaysStoppedAnimation<Color>(
+                        AppColors.primaryOf(context),
+                      ),
+                    ),
+                  ),
                   // 1:1 Interactive Campus Map Card
                   Container(
                     decoration: BoxDecoration(
@@ -620,8 +633,7 @@ class _TerritoryMapScreenState extends State<TerritoryMapScreen>
                                           (index) {
                                         final territory = territories[index];
                                         final hasUnscannedCat =
-                                            territory.residentCatIds.any((id) =>
-                                                !repo.isScannedToday(id));
+                                            territory.hasUnvisitedCatToday;
                                         final chatterText =
                                             _zoneChatterOptions[index %
                                                 _zoneChatterOptions.length];
@@ -793,9 +805,8 @@ class _TerritoryMapScreenState extends State<TerritoryMapScreen>
               ),
             ),
           ),
-        );
-      },
-    );
+        ),
+      );
   }
 
   Widget _buildCloud({
@@ -1037,7 +1048,7 @@ class _TerritoryMapScreenState extends State<TerritoryMapScreen>
                           const SizedBox(width: 4),
                           Flexible(
                             child: Text(
-                              '${territory.residentCatIds.length} Kucing Penghuni',
+                              '${territory.residentCatIds.isNotEmpty ? territory.residentCatIds.length : territory.activeCatsCount} Kucing Penghuni',
                               style: TextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w700,

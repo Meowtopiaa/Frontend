@@ -34,7 +34,7 @@ class FeedingSpotService {
     return FeedingSpotModel.fromJson(data);
   }
 
-  Future<List<FeedingHeatmapPoint>> getHeatmap({int days = 14}) async {
+  Future<List<FeedingHeatmapPoint>> getHeatmap({int days = 1}) async {
     final response = await _client.get(
       '/feeding/heatmap',
       queryParameters: {'days': days},
@@ -69,18 +69,30 @@ class FeedingSpotService {
     return (response.data['data'] as Map<String, dynamic>?) ?? {};
   }
 
+  Future<Map<String, dynamic>> resolveScan(String code) async {
+    final response = await _client.get(
+      '/scan/resolve',
+      queryParameters: {'code': code},
+    );
+    return (response.data['data'] as Map<String, dynamic>?) ?? {};
+  }
+
   Future<String> uploadEvidence(
     Uint8List bytes, {
     String filename = 'feeding-proof.jpg',
+    String? idempotencyKey,
   }) async {
     final formData = FormData.fromMap({
       'purpose': 'feeding_proof',
       'file': MultipartFile.fromBytes(bytes, filename: filename),
     });
-    final response = await _client.post(
+    final response = await _client.dio.post(
       '/media',
       data: formData,
-      headers: {'Content-Type': 'multipart/form-data'},
+      options: Options(
+        contentType: Headers.multipartFormDataContentType,
+        headers: {'Idempotency-Key': idempotencyKey ?? _uuid.v4()},
+      ),
     );
     final data = (response.data['data'] as Map<String, dynamic>?) ?? {};
     final mediaId = data['id']?.toString() ?? '';
@@ -116,15 +128,62 @@ class FeedingSpotService {
     return (response.data['data'] as Map<String, dynamic>?) ?? {};
   }
 
+  Future<Map<String, dynamic>> appealActivity({
+    required String activityId,
+    required String reason,
+    String? idempotencyKey,
+  }) async {
+    final response = await _client.post(
+      '/feeding/activities/$activityId/appeal',
+      data: {'reason': reason.trim()},
+      headers: {'Idempotency-Key': idempotencyKey ?? _uuid.v4()},
+    );
+    return (response.data['data'] as Map<String, dynamic>?) ?? {};
+  }
+
+  List<dynamic> _extractList(dynamic raw) {
+    if (raw is List) return raw;
+    if (raw is Map) {
+      if (raw['data'] is List) return raw['data'] as List;
+      if (raw['items'] is List) return raw['items'] as List;
+    }
+    return const [];
+  }
+
+  Future<List<String>> getFavoriteSpotIds() async {
+    final response = await _client.get('/feeding/favorites');
+    final body = response.data;
+    final list = body is Map ? _extractList(body['data']) : _extractList(body);
+    return list.map((e) => e.toString()).where((id) => id.isNotEmpty).toList();
+  }
+
+  Future<void> addFavoriteSpot(String spotId) async {
+    await _client.post('/feeding/spots/$spotId/favorite');
+  }
+
+  Future<void> removeFavoriteSpot(String spotId) async {
+    await _client.delete('/feeding/spots/$spotId/favorite');
+  }
+
   Future<List<FeedingSubmission>> getMyActivities(
     Map<String, FeedingSpotModel> spotsById,
   ) async {
     final response = await _client.get('/feeding/activities/mine');
-    final list = (response.data['data'] as List?) ?? const [];
-    return list.whereType<Map<String, dynamic>>().map((json) {
-      final spotJson = json['spot'] as Map<String, dynamic>?;
-      final spotId =
-          json['spot_id']?.toString() ?? spotJson?['id']?.toString() ?? '';
+    final body = response.data;
+    final list = body is Map ? _extractList(body['data']) : _extractList(body);
+    return list
+        .whereType<Map>()
+        .map((rawItem) => Map<String, dynamic>.from(rawItem))
+        .where((json) {
+          final status = (json['status'] ?? '').toString().toUpperCase();
+          return status != 'DRAFT' && status != 'EXPIRED';
+        })
+        .map((json) {
+          final spotJson = json['spot'] is Map
+              ? Map<String, dynamic>.from(json['spot'] as Map)
+              : null;
+          final spotId =
+              json['spot_id']?.toString() ?? spotJson?['id']?.toString() ?? '';
       final fallbackSpot =
           spotsById[spotId] ??
           (spotJson != null

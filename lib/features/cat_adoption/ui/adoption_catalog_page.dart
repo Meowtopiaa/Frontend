@@ -38,6 +38,12 @@ class _AdoptionCatalogPageState extends State<AdoptionCatalogPage> {
         backgroundColor: AdoptionTheme.pageBg,
         elevation: 0,
         surfaceTintColor: Colors.transparent,
+        leading: IconButton(
+          tooltip: 'Kembali',
+          icon: const Icon(Icons.arrow_back_rounded),
+          onPressed: () =>
+              context.canPop() ? context.pop() : context.go('/home'),
+        ),
         title: const Text('Adopsi', style: AdoptionTheme.titleStyle),
         centerTitle: false,
         actions: [

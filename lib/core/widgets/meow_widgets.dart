@@ -11,11 +11,13 @@ class MeowPage extends StatelessWidget {
     this.title,
     this.bottom,
     this.back = true,
+    this.safeTop = true,
   });
   final Widget child;
   final String? title;
   final Widget? bottom;
   final bool back;
+  final bool safeTop;
 
   static EdgeInsets scrollPadding(
     BuildContext context, {
@@ -34,76 +36,124 @@ class MeowPage extends StatelessWidget {
     appBar: title == null
         ? null
         : AppBar(
-            backgroundColor: MeowStyle.background.withValues(alpha: .95),
+            backgroundColor: const Color(0xFFFAF6F0),
+            surfaceTintColor: Colors.transparent,
+            elevation: 0,
+            scrolledUnderElevation: 0.5,
+            leadingWidth: back ? 60 : null,
+            titleSpacing: back ? 12 : 20,
             leading: back
-                ? IconButton(
-                    tooltip: 'Kembali',
-                    icon: const Icon(Icons.arrow_back_rounded),
-                    onPressed: () => context.canPop()
-                        ? context.pop()
-                        : context.go('/feeding'),
+                ? Padding(
+                    padding: const EdgeInsets.only(left: 20),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: MeowCircleButton(
+                        tooltip: 'Kembali',
+                        icon: Icons.arrow_back_rounded,
+                        onTap: () => context.canPop()
+                            ? context.pop()
+                            : context.go('/home'),
+                      ),
+                    ),
                   )
                 : null,
-            title: Text(title!),
-            centerTitle: false,
-            actions: [
-              IconButton(
-                tooltip: 'Akun saya',
-                onPressed: () => context.go('/profile'),
-                icon: const CircleAvatar(
-                  radius: 17,
-                  backgroundColor: MeowStyle.orangeDark,
-                  child: Icon(
-                    Icons.person_outline_rounded,
-                    size: 20,
-                    color: Colors.white,
-                  ),
-                ),
+            title: Text(
+              title!,
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.3,
+                color: Color(0xFF231914),
               ),
-              const SizedBox(width: 12),
-            ],
+            ),
+            centerTitle: false,
           ),
     body: DecoratedBox(
       decoration: const BoxDecoration(
         gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
           colors: [
-            Color(0xFFFFE7D9),
-            MeowStyle.background,
-            Color(0xFFE5F8F0),
-            MeowStyle.background,
+            Color(0xFFFFF1E4),
+            Color(0xFFFAF6F0),
+            Color(0xFFFAF6F0),
           ],
-          stops: [0, .35, .7, 1],
+          stops: [0, .28, 1],
         ),
       ),
       child: SafeArea(
-        top: title == null,
+        top: title == null && safeTop,
         bottom: false,
-        child: Center(
+        child: Align(
+          alignment: Alignment.topCenter,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 720),
-            child: child,
+            child: SizedBox(width: double.infinity, child: child),
           ),
         ),
       ),
     ),
     bottomNavigationBar: bottom == null
         ? null
-        : SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 10, 20, 14),
-              child: Center(
-                heightFactor: 1,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 680),
-                  child: bottom,
+        : Container(
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              border: Border(top: BorderSide(color: Color(0xFFEDE4DA))),
+            ),
+            child: SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 10, 20, 10),
+                child: Center(
+                  heightFactor: 1,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 680),
+                    child: bottom,
+                  ),
                 ),
               ),
             ),
           ),
   );
+}
+
+class MeowCircleButton extends StatelessWidget {
+  const MeowCircleButton({
+    super.key,
+    required this.tooltip,
+    required this.icon,
+    required this.onTap,
+    this.iconColor = const Color(0xFF231914),
+    this.iconSize = 20,
+  });
+
+  final String tooltip;
+  final IconData icon;
+  final VoidCallback onTap;
+  final Color iconColor;
+  final double iconSize;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: Colors.white,
+        shape: const CircleBorder(
+          side: BorderSide(color: Color(0xFFEBE2D7)),
+        ),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: SizedBox(
+            width: 40,
+            height: 40,
+            child: Icon(icon, size: iconSize, color: iconColor),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class GlassCard extends StatelessWidget {
@@ -121,16 +171,9 @@ class GlassCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     decoration: BoxDecoration(
-      color: color ?? Colors.white.withValues(alpha: .82),
+      color: color ?? Colors.white,
       borderRadius: BorderRadius.circular(24),
-      border: Border.all(color: Colors.white, width: 1.2),
-      boxShadow: const [
-        BoxShadow(
-          color: Color(0x0F9D4300),
-          blurRadius: 28,
-          offset: Offset(0, 8),
-        ),
-      ],
+      border: Border.all(color: const Color(0xFFEBE2D7)),
     ),
     child: Material(
       color: Colors.transparent,
@@ -165,12 +208,14 @@ class MeowButton extends StatelessWidget {
       style: FilledButton.styleFrom(
         backgroundColor: secondary ? MeowStyle.lilac : MeowStyle.orange,
         foregroundColor: secondary ? MeowStyle.ink : Colors.white,
-        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 17),
+        elevation: 0,
+        minimumSize: const Size(double.infinity, 48),
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
         shape: const StadiumBorder(),
         textStyle: const TextStyle(
           fontFamily: 'Inter',
           fontSize: 14,
-          fontWeight: FontWeight.w600,
+          fontWeight: FontWeight.w700,
         ),
       ),
       onPressed: busy ? null : onPressed,

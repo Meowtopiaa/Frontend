@@ -52,7 +52,7 @@ class _TameSplashScreenState extends State<TameSplashScreen>
 
     _entryController.forward();
 
-    _navigationTimer = Timer(const Duration(milliseconds: 1500), () {
+    _navigationTimer = Timer(const Duration(milliseconds: 1275), () {
       if (!mounted) return;
       Navigator.of(context).pushReplacement(
         PageRouteBuilder(
