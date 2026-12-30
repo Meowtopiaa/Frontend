@@ -372,6 +372,8 @@ class CatSocialProvider extends ChangeNotifier {
     bool isUnregisteredCat = false,
     String? spotText,
     String? localImagePath,
+    List<int>? localImageBytes,
+    String? localImageName,
     String? demoAssetImage,
     String authorName = 'Budi Mahasiswa',
   }) async {
@@ -406,7 +408,11 @@ class CatSocialProvider extends ChangeNotifier {
     try {
       String? mediaId;
       if (localImagePath != null && localImagePath.isNotEmpty) {
-        mediaId = await _service.uploadPostPhoto(localImagePath);
+        mediaId = await _service.uploadPostPhoto(
+          localImagePath,
+          bytes: localImageBytes,
+          fileName: localImageName,
+        );
       }
       final created = await _service.createPost(
         content: clean,
