@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/meow_style.dart';
@@ -84,13 +85,21 @@ class SocialPhotoBox extends StatelessWidget {
   Widget build(BuildContext context) {
     Widget? content;
     if (localImagePath != null && localImagePath!.isNotEmpty) {
-      content = Image.file(
-        File(localImagePath!),
-        width: width,
-        height: height,
-        fit: BoxFit.cover,
-        errorBuilder: (_, __, ___) => _placeholder(),
-      );
+      content = kIsWeb
+          ? Image.network(
+              localImagePath!,
+              width: width,
+              height: height,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => _placeholder(),
+            )
+          : Image.file(
+              File(localImagePath!),
+              width: width,
+              height: height,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => _placeholder(),
+            );
     } else if (imageUrl != null && imageUrl!.isNotEmpty) {
       content = Image.network(
         imageUrl!,

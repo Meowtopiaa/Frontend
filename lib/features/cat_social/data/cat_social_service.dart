@@ -81,11 +81,23 @@ class CatSocialService {
     );
   }
 
-  Future<String?> uploadPostPhoto(String filePath) async {
-    final fileName = filePath.split(RegExp(r'[/\\]')).last;
+  Future<String?> uploadPostPhoto(
+    String filePath, {
+    List<int>? bytes,
+    String? fileName,
+  }) async {
+    final resolvedName = (fileName != null && fileName.isNotEmpty)
+        ? fileName
+        : filePath.split(RegExp(r'[/\\]')).last;
+    final multipart = bytes != null
+        ? MultipartFile.fromBytes(
+            bytes,
+            filename: resolvedName.isNotEmpty ? resolvedName : 'cat_photo.jpg',
+          )
+        : await MultipartFile.fromFile(filePath, filename: resolvedName);
     final formData = FormData.fromMap({
       'purpose': 'cat_photo',
-      'file': await MultipartFile.fromFile(filePath, filename: fileName),
+      'file': multipart,
     });
     final response = await _client.post(
       '/media',

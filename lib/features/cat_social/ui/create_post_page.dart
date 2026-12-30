@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
@@ -29,6 +30,8 @@ class _CreatePostPageState extends State<CreatePostPage> {
   String _catSearch = '';
 
   String? _localImagePath;
+  List<int>? _localImageBytes;
+  String? _localImageName;
   String? _photoSourceLabel;
 
   /// Daftar lokasi umum kampus Telkom University Bandung (berdasarkan denah resmi & singkatan populer).
@@ -70,8 +73,12 @@ class _CreatePostPageState extends State<CreatePostPage> {
         imageQuality: 85,
       );
       if (picked != null && mounted) {
+        final bytes = kIsWeb ? await picked.readAsBytes() : null;
+        if (!mounted) return;
         setState(() {
           _localImagePath = picked.path;
+          _localImageBytes = bytes;
+          _localImageName = picked.name;
           _photoSourceLabel = source == ImageSource.camera ? 'Kamera' : 'Galeri';
         });
       }
@@ -109,6 +116,8 @@ class _CreatePostPageState extends State<CreatePostPage> {
       isUnregisteredCat: _selectedCatId == null && _tagUnregisteredCat,
       spotText: _selectedLocation,
       localImagePath: _localImagePath,
+      localImageBytes: _localImageBytes,
+      localImageName: _localImageName,
       authorName: userName,
     );
 
@@ -318,6 +327,8 @@ class _CreatePostPageState extends State<CreatePostPage> {
                                             borderRadius: BorderRadius.circular(20),
                                             onTap: () => setState(() {
                                               _localImagePath = null;
+                                              _localImageBytes = null;
+                                              _localImageName = null;
                                               _photoSourceLabel = null;
                                             }),
                                             child: Container(
